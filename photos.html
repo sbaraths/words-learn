@@ -41,12 +41,15 @@
   #nav { left: 14px; background: #2196f3; border-bottom: 4px solid #0d6efd; }
   #next { right: 14px; background: #4caf50; border-bottom: 4px solid #2e7d32; }
 
-  #photos { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; }
-  .photo { position: relative; background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 6px 14px rgba(0,0,0,.3); min-height: 0; }
-  .photo:nth-child(odd) { transform: rotate(-1deg); }
-  .photo:nth-child(even) { transform: rotate(1deg); }
-  .photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; pointer-events: none; }
-  .photo .fallback { width: 100%; height: 100%; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: min(18vh, 130px); }
+  #photos { flex: 1; min-height: 0; display: flex; }
+  .photo { position: relative; flex: 1; background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 6px 14px rgba(0,0,0,.3); min-height: 0; }
+  .pic { position: relative; width: 100%; height: 100%; border-radius: 10px; overflow: hidden; pointer-events: none; }
+  .pic img, .pic .fallback { position: absolute; top: 0; height: 100%; object-fit: cover; display: block; }
+  .pic .base { left: 0; width: 100%; filter: grayscale(1) brightness(.9); }
+  .pic .strip { position: absolute; top: 0; bottom: 0; overflow: hidden; opacity: 0; transition: opacity .8s; }
+  .pic .strip.on { opacity: 1; }
+  .pic .strip > * { position: absolute; top: 0; height: 100%; }
+  .fallback { display: flex; align-items: center; justify-content: center; font-size: min(36vh, 260px); background: #e0f0ff; }
 
   #word { display: flex; justify-content: center; gap: 10px; padding: 12px; background: #fff; border-radius: 18px; box-shadow: 0 6px 14px rgba(0,0,0,.3); flex: none; }
   #word.hot { box-shadow: 0 0 0 4px #f0a500, 0 6px 14px rgba(0,0,0,.3); }
@@ -74,16 +77,13 @@
 </div>
 
 <script>
-// Photos live in images/<folder>/1.jpg .. 4.jpg (relative paths so GitHub Pages project sites work).
+// Photos live in images/<folder>/1.jpg (relative paths so GitHub Pages project sites work).
 // If a photo is missing, an emoji tile is shown instead.
 const OBJECTS = [
   ['cat','CAT','🐱'], ['dog','DOG','🐶'], ['fish','FISH','🐟'], ['bird','BIRD','🐦'], ['cow','COW','🐮'],
   ['pig','PIG','🐷'], ['duck','DUCK','🦆'], ['apple','APPLE','🍎'], ['car','CAR','🚗'], ['bus','BUS','🚌'],
   ['tree','TREE','🌳'], ['ball','BALL','⚽'], ['book','BOOK','📖'], ['sun','SUN','☀️'], ['egg','EGG','🥚']
 ];
-const PHOTOS_PER_OBJECT = 4;
-const BG = ['#ffe0e0', '#e0f0ff', '#e3f7dc', '#fff3c4'];
-
 const lettersEl = document.getElementById('letters');
 const photosEl = document.getElementById('photos');
 const wordEl = document.getElementById('word');
@@ -101,16 +101,34 @@ function next() {
   if (!queue.length) queue = shuffle(OBJECTS);
   const [folder, word, emoji] = queue.pop();
   photosEl.innerHTML = '';
-  for (let i = 1; i <= PHOTOS_PER_OBJECT; i++) {
-    const box = document.createElement('div'); box.className = 'photo';
-    const img = new Image(); img.alt = '';
-    img.onerror = () => { box.innerHTML = `<div class="fallback" style="background:${BG[i - 1]}">${emoji}</div>`; };
-    img.src = `images/${folder}/${i}.jpg`;
-    box.appendChild(img); photosEl.appendChild(box);
+  const n = word.length;
+  const box = document.createElement('div'); box.className = 'photo';
+  const pic = document.createElement('div'); pic.className = 'pic';
+  const src = `images/${folder}/1.jpg`;
+  const mk = () => { const e = new Image(); e.alt = ''; e.src = src; return e; };
+  const base = mk(); base.className = 'base';
+  const strips = [];
+  for (let i = 0; i < n; i++) {
+    const st = document.createElement('div'); st.className = 'strip';
+    st.style.left = (i * 100 / n) + '%'; st.style.width = (100 / n) + '%';
+    const im = mk(); im.style.width = (n * 100) + '%'; im.style.left = (-i * 100) + '%';
+    st.appendChild(im); pic.appendChild(st); strips.push(st);
   }
+  pic.prepend(base);
+  base.onerror = () => {
+    pic.innerHTML = '';
+    const b = document.createElement('div'); b.className = 'fallback base'; b.style.cssText = 'left:0;width:100%'; b.textContent = emoji; pic.appendChild(b);
+    strips.forEach((st, i) => {
+      st.innerHTML = '';
+      const f = document.createElement('div'); f.className = 'fallback';
+      f.style.width = (n * 100) + '%'; f.style.left = (-i * 100) + '%'; f.textContent = emoji;
+      st.appendChild(f); pic.appendChild(st);
+    });
+  };
+  box.appendChild(pic); photosEl.appendChild(box);
   wordEl.className = ''; wordEl.innerHTML = '';
   const slotEls = [...word].map(l => { const s = document.createElement('div'); s.className = 'slot'; s.textContent = l; wordEl.appendChild(s); return s; });
-  cur = { word, slotEls, filled: [] };
+  cur = { word, slotEls, strips, filled: [] };
 }
 
 let drag = null;
@@ -149,6 +167,7 @@ function end(e) {
   if (hit.idx >= 0 && cur.word[hit.idx] === ch && !cur.filled[hit.idx]) {
     cur.filled[hit.idx] = true;
     cur.slotEls[hit.idx].classList.add('filled');
+    cur.strips[hit.idx].classList.add('on');
     if (cur.word.split('').every((_, i) => cur.filled[i])) {
       wordEl.classList.add('done');
       speak(cur.word);
