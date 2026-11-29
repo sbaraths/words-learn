@@ -38,6 +38,7 @@
   #next { position: absolute; right: 14px; top: 8px; z-index: 5; font: inherit; font-size: 20px; padding: 8px 16px;
     border: 0; border-radius: 12px; background: #4caf50; color: #fff; border-bottom: 4px solid #2e7d32; }
 
+  #nav { position: absolute; left: 14px; top: 8px; z-index: 5; font-size: 20px; padding: 8px 16px; border-radius: 12px; background: #2196f3; color: #fff; text-decoration: none; border-bottom: 4px solid #0d6efd; }
   .card {
     position: absolute; background: #fff; border-radius: 16px; padding: 10px 12px 12px;
     box-shadow: 0 6px 14px rgba(0,0,0,.3); display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -69,7 +70,8 @@
 <body>
 <div id="drawer"><h2>🔤 Letter Drawer</h2><div id="letters"></div></div>
 <div id="desk">
-  <div id="bar">Spell each word! ✏️</div>
+  <div id="bar" style="top:14px">Spell each word! ✏️</div>
+  <a id="nav" href="photos.html">📷 Photo page</a>
   <button id="next">New cards 🔄</button>
   <div id="win"><div>🎉 Great job! 🎉</div><button id="again">Play again</button></div>
 </div>
