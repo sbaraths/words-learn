@@ -16,42 +16,42 @@
     border-right: 8px solid #6b4220; padding: 12px; display: flex; flex-direction: column;
     box-shadow: 4px 0 12px rgba(0,0,0,.3); z-index: 2;
   }
-  #drawer h2 { margin: 0 0 8px; color: #fff3d6; text-align: center; font-size: 22px; }
+  #drawer h2 { margin: 0 0 8px; color: #fff3d6; text-align: center; font-size: 28px; }
   #items {
     flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, 1fr);
     grid-auto-rows: 1fr; gap: 8px; padding: 10px; background: #5b3a1a; border-radius: 12px;
     box-shadow: inset 0 4px 10px rgba(0,0,0,.5);
   }
   .tile { display: flex; align-items: center; justify-content: center; background: #ffd84d; border-radius: 12px;
-    border-bottom: 4px solid #c99a00; font-size: clamp(32px, 7vh, 56px); touch-action: none; cursor: grab; }
+    border-bottom: 4px solid #c99a00; font-size: clamp(56px, 11vh, 100px); touch-action: none; cursor: grab; }
 
   #desk { flex: 1; position: relative; height: 100%; overflow: hidden;
     background: repeating-linear-gradient(0deg, #e9c58f 0 38px, #e2bb82 38px 40px); }
   #nav { position: absolute; left: 14px; top: 8px; z-index: 5; font-size: 20px; padding: 8px 16px; border-radius: 12px; background: #2196f3; color: #fff; text-decoration: none; border-bottom: 4px solid #0d6efd; }
-  #bar { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 22px; color: #5b3a1a; pointer-events: none; }
+  #bar { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 28px; color: #5b3a1a; pointer-events: none; }
 
   #scale { position: absolute; left: 0; right: 0; top: 50%; height: 0; --a: 0deg; }
-  #stand { position: absolute; left: 50%; top: 0; width: 24px; height: 40vh; margin-left: -12px; background: #6b4220; border-radius: 8px 8px 0 0; }
-  #base { position: absolute; left: 50%; top: calc(40vh - 8px); width: 160px; height: 18px; margin-left: -80px; background: #5b3a1a; border-radius: 10px; }
-  #beam { position: absolute; left: 12%; right: 12%; top: -8px; height: 16px; background: #8a5a2b; border-radius: 8px;
+  #stand { position: absolute; left: 50%; top: 0; width: 30px; height: 34vh; margin-left: -12px; background: #6b4220; border-radius: 8px 8px 0 0; }
+  #base { position: absolute; left: 50%; top: calc(34vh - 8px); width: 160px; height: 18px; margin-left: -80px; background: #5b3a1a; border-radius: 10px; }
+  #beam { position: absolute; left: 17%; right: 17%; top: -8px; height: 16px; background: #8a5a2b; border-radius: 8px;
     transform: rotate(var(--a)); transition: transform .6s cubic-bezier(.3,1.5,.5,1); }
   #pivot { position: absolute; left: 50%; top: -14px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: #ffd84d; border: 4px solid #c99a00; }
   .pan { position: absolute; top: 8px; width: 0; height: 0; transition: transform .6s cubic-bezier(.3,1.5,.5,1); transform: rotate(calc(-1 * var(--a))); }
   #panL { left: 0; } #panR { right: 0; }
-  .pan .dish { position: absolute; left: 0; top: 0; transform: translateX(-50%); width: clamp(160px, 26vw, 300px); min-height: 64px;
-    background: #fff; border-radius: 4px 4px 80px 80px / 4px 4px 40px 40px; border: 4px solid #8a5a2b; padding: 6px 8px 14px;
+  .pan .dish { position: absolute; left: 0; top: 0; transform: translateX(-50%); width: clamp(240px, 30vw, 460px); min-height: 150px;
+    background: #fff; border-radius: 4px 4px 80px 80px / 4px 4px 40px 40px; border: 4px solid #8a5a2b; padding: 8px 10px 18px;
     display: flex; flex-wrap: wrap; align-content: flex-end; justify-content: center; gap: 2px; margin-top: 30px; }
   .pan::before { content: ""; position: absolute; left: -1px; top: 0; width: 2px; height: 30px; background: #6b4220; }
   .dish.hot { background: #fff1b0; }
-  #panR .dish { min-height: 120px; }
-  #weight { align-self: flex-end; width: 80px; height: 70px; margin: 0 auto; background: #455a64; color: #fff; font-size: 44px; font-weight: 800;
+  #panR .dish { min-height: 230px; }
+  #weight { align-self: flex-end; width: 140px; height: 120px; margin: 0 auto; background: #455a64; color: #fff; font-size: 84px; font-weight: 800;
     display: flex; align-items: center; justify-content: center; border-radius: 12px 12px 6px 6px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.3); }
-  .obj { font-size: 36px; line-height: 1; animation: pop .25s; }
+  .obj { font-size: clamp(56px, 10vh, 96px); line-height: 1; animation: pop .25s; }
   @keyframes pop { 50% { transform: scale(1.4); } }
-  .tile.drag { position: fixed; z-index: 100; pointer-events: none; width: 72px; height: 72px; font-size: 48px;
+  .tile.drag { position: fixed; z-index: 100; pointer-events: none; width: 110px; height: 110px; font-size: 80px;
     transform: translate(-50%, -50%) scale(1.15); box-shadow: 0 8px 16px rgba(0,0,0,.4); }
 
-  #count { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 40px; font-weight: 800; color: #5b3a1a; }
+  #count { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 80px; font-weight: 800; color: #5b3a1a; }
   #win { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
     background: rgba(255,255,255,.6); z-index: 10; font-size: 48px; color: #2e7d32; pointer-events: none; }
   #win.show { display: flex; }
@@ -148,7 +148,7 @@ function end(e) {
   const { ch, ghost } = drag;
   ghost.remove(); drag = null;
   $('dishR').classList.remove('hot');
-  if (!overDish(e) || placed.length >= 10) return;
+  if (!overDish(e) || placed.length >= 8) return;
   const o = document.createElement('div');
   o.className = 'obj'; o.textContent = ch;
   // tap an object on the pan to take it off again
