@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Spell It! – Photos</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Comic Sans MS", "Chalkboard SE", "Marker Felt", system-ui, sans-serif; touch-action: none; }
+  body { display: flex; background: #f6e7c8; }
+
+  #drawer {
+    width: 30%; min-width: 230px; max-width: 320px; height: 100%;
+    background: linear-gradient(90deg, #8a5a2b, #a9733b);
+    border-right: 8px solid #6b4220; padding: 12px; display: flex; flex-direction: column;
+    box-shadow: 4px 0 12px rgba(0,0,0,.3); z-index: 2;
+  }
+  #drawer h2 { margin: 0 0 8px; color: #fff3d6; text-align: center; font-size: 22px; }
+  #letters {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: 1fr; gap: 8px; padding: 10px; background: #5b3a1a; border-radius: 12px;
+    box-shadow: inset 0 4px 10px rgba(0,0,0,.5);
+  }
+  .tile {
+    display: flex; align-items: center; justify-content: center; font-weight: 800;
+    background: #ffd84d; color: #3a2a00; border-radius: 12px; border-bottom: 4px solid #c99a00;
+    font-size: clamp(24px, 4.4vh, 40px); touch-action: none; cursor: grab;
+  }
+  .tile.drag { position: fixed; z-index: 100; pointer-events: none; width: 64px; height: 64px; font-size: 40px;
+    transform: translate(-50%, -50%) scale(1.15); box-shadow: 0 8px 16px rgba(0,0,0,.4); }
+
+  #desk {
+    flex: 1; position: relative; height: 100%; overflow: hidden; display: flex; flex-direction: column;
+    padding: 58px 14px 14px; gap: 12px;
+    background: repeating-linear-gradient(0deg, #e9c58f 0 38px, #e2bb82 38px 40px);
+  }
+  #bar { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 22px; color: #5b3a1a; pointer-events: none; }
+  .btn { position: absolute; top: 8px; z-index: 5; font: inherit; font-size: 20px; padding: 8px 16px; border: 0; border-radius: 12px;
+    color: #fff; text-decoration: none; }
+  #nav { left: 14px; background: #2196f3; border-bottom: 4px solid #0d6efd; }
+  #next { right: 14px; background: #4caf50; border-bottom: 4px solid #2e7d32; }
+
+  #photos { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; }
+  .photo { position: relative; background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 6px 14px rgba(0,0,0,.3); min-height: 0; }
+  .photo:nth-child(odd) { transform: rotate(-1deg); }
+  .photo:nth-child(even) { transform: rotate(1deg); }
+  .photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; pointer-events: none; }
+  .photo .fallback { width: 100%; height: 100%; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: min(18vh, 130px); }
+
+  #word { display: flex; justify-content: center; gap: 10px; padding: 12px; background: #fff; border-radius: 18px; box-shadow: 0 6px 14px rgba(0,0,0,.3); flex: none; }
+  #word.hot { box-shadow: 0 0 0 4px #f0a500, 0 6px 14px rgba(0,0,0,.3); }
+  #word.done { box-shadow: 0 0 0 5px #4caf50, 0 6px 14px rgba(0,0,0,.3); animation: bounce .6s; }
+  #word.shake { animation: shake .35s; }
+  .slot {
+    width: 72px; height: 84px; border: 3px dashed #b9a27a; border-radius: 12px; background: #fffaf0;
+    display: flex; align-items: center; justify-content: center; font-size: 56px; font-weight: 800; color: #d3d3d3;
+  }
+  .slot.hot { background: #fff1b0; border-color: #f0a500; }
+  .slot.filled { border: 3px solid #4caf50; background: #e6f7e7; color: #3a2a00; animation: pop .25s; }
+  @keyframes pop { 50% { transform: scale(1.25); } }
+  @keyframes bounce { 30% { transform: translateY(-14px); } 60% { transform: translateY(0); } }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+</style>
+</head>
+<body>
+<div id="drawer"><h2>🔤 Letter Drawer</h2><div id="letters"></div></div>
+<div id="desk">
+  <a class="btn" id="nav" href="index.html">🃏 Cards page</a>
+  <div id="bar">What is this? Spell it!</div>
+  <button class="btn" id="next">Next ➡️</button>
+  <div id="photos"></div>
+  <div id="word"></div>
+</div>
+
+<script>
+// Photos live in images/<folder>/1.jpg .. 4.jpg (relative paths so GitHub Pages project sites work).
+// If a photo is missing, an emoji tile is shown instead.
+const OBJECTS = [
+  ['cat','CAT','🐱'], ['dog','DOG','🐶'], ['fish','FISH','🐟'], ['bird','BIRD','🐦'], ['cow','COW','🐮'],
+  ['pig','PIG','🐷'], ['duck','DUCK','🦆'], ['apple','APPLE','🍎'], ['car','CAR','🚗'], ['bus','BUS','🚌'],
+  ['tree','TREE','🌳'], ['ball','BALL','⚽'], ['book','BOOK','📖'], ['sun','SUN','☀️'], ['egg','EGG','🥚']
+];
+const PHOTOS_PER_OBJECT = 4;
+const BG = ['#ffe0e0', '#e0f0ff', '#e3f7dc', '#fff3c4'];
+
+const lettersEl = document.getElementById('letters');
+const photosEl = document.getElementById('photos');
+const wordEl = document.getElementById('word');
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+shuffle([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']).forEach(ch => {
+  const t = document.createElement('div');
+  t.className = 'tile'; t.textContent = ch;
+  t.addEventListener('pointerdown', e => startDrag(e, ch, t));
+  lettersEl.appendChild(t);
+});
+
+let queue = [], cur = null;
+function next() {
+  if (!queue.length) queue = shuffle(OBJECTS);
+  const [folder, word, emoji] = queue.pop();
+  photosEl.innerHTML = '';
+  for (let i = 1; i <= PHOTOS_PER_OBJECT; i++) {
+    const box = document.createElement('div'); box.className = 'photo';
+    const img = new Image(); img.alt = '';
+    img.onerror = () => { box.innerHTML = `<div class="fallback" style="background:${BG[i - 1]}">${emoji}</div>`; };
+    img.src = `images/${folder}/${i}.jpg`;
+    box.appendChild(img); photosEl.appendChild(box);
+  }
+  wordEl.className = ''; wordEl.innerHTML = '';
+  const slotEls = [...word].map(l => { const s = document.createElement('div'); s.className = 'slot'; s.textContent = l; wordEl.appendChild(s); return s; });
+  cur = { word, slotEls, filled: [] };
+}
+
+let drag = null;
+function startDrag(e, ch, src) {
+  e.preventDefault();
+  const ghost = document.createElement('div');
+  ghost.className = 'tile drag'; ghost.textContent = ch;
+  document.body.appendChild(ghost);
+  drag = { ch, ghost };
+  src.setPointerCapture(e.pointerId);
+  move(e);
+  src.onpointermove = move;
+  src.onpointerup = src.onpointercancel = end;
+}
+const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+function target(x, y, ch) {
+  const r = wordEl.getBoundingClientRect();
+  if (!inside({ left: r.left - 20, right: r.right + 20, top: r.top - 20, bottom: r.bottom + 20 }, x, y)) return null;
+  let idx = cur.slotEls.findIndex(s => inside(s.getBoundingClientRect(), x, y));
+  if (idx < 0 || cur.filled[idx]) idx = [...cur.word].findIndex((l, i) => !cur.filled[i] && l === ch);
+  return { idx };
+}
+function move(e) {
+  if (!drag) return;
+  drag.ghost.style.left = e.clientX + 'px';
+  drag.ghost.style.top = e.clientY + 'px';
+  wordEl.classList.toggle('hot', !!target(e.clientX, e.clientY, drag.ch));
+}
+function end(e) {
+  if (!drag) return;
+  const { ch, ghost } = drag;
+  const hit = target(e.clientX, e.clientY, ch);
+  ghost.remove(); drag = null;
+  wordEl.classList.remove('hot');
+  if (!hit) return;
+  if (hit.idx >= 0 && cur.word[hit.idx] === ch && !cur.filled[hit.idx]) {
+    cur.filled[hit.idx] = true;
+    cur.slotEls[hit.idx].classList.add('filled');
+    if (cur.word.split('').every((_, i) => cur.filled[i])) {
+      wordEl.classList.add('done');
+      speak(cur.word);
+      setTimeout(next, 2200);
+    }
+  } else {
+    wordEl.classList.remove('shake'); void wordEl.offsetWidth; wordEl.classList.add('shake');
+  }
+}
+function speak(w) {
+  try { const u = new SpeechSynthesisUtterance(w.toLowerCase()); u.rate = .8; speechSynthesis.speak(u); } catch (_) {}
+}
+
+document.getElementById('next').onclick = next;
+next();
+</script>
+</body>
+</html>
