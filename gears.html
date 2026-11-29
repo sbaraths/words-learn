@@ -11,34 +11,42 @@
   body { display: flex; flex-direction: column; background: #f6e7c8; }
   #top { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
   #nav { font-size: 20px; padding: 8px 16px; border-radius: 12px; background: #2196f3; color: #fff; text-decoration: none; border-bottom: 4px solid #0d6efd; }
-  #banner { flex: 1; text-align: center; font-size: clamp(20px, 4.5vh, 36px); font-weight: 800; color: #5b3a1a;
+  #banner { flex: 1; text-align: center; font-size: clamp(18px, 4vh, 32px); font-weight: 800; color: #5b3a1a;
     background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 4px 10px rgba(0,0,0,.2); }
-  #stage { flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 20px; background: #e2bb82; box-shadow: inset 0 4px 10px rgba(0,0,0,.25); position: relative; overflow: hidden; touch-action: none; }
+  #stars { font-size: clamp(20px, 4.5vh, 34px); font-weight: 800; color: #5b3a1a; background: #fff; border-radius: 16px; padding: 8px 14px; box-shadow: 0 4px 10px rgba(0,0,0,.2); }
+  #stage { background: radial-gradient(circle, rgba(91,58,26,.2) 2px, transparent 3px) 0 0 / 36px 36px, #e2bb82 !important; flex: 1; min-height: 0; margin: 0 12px 12px; border-radius: 20px; background: #e2bb82; box-shadow: inset 0 4px 10px rgba(0,0,0,.25); position: relative; overflow: hidden; touch-action: none; }
   svg { width: 100%; height: 100%; display: block; touch-action: none; }
-  #effort { position: absolute; right: 14px; bottom: 12px; width: min(220px, 40vw); background: #fff; border-radius: 14px; padding: 6px 10px; font-weight: 800; color: #5b3a1a; font-size: 18px; box-shadow: 0 3px 8px rgba(0,0,0,.25); }
+  #effort { position: absolute; right: 14px; bottom: 12px; width: min(300px, 42vw); background: #fff; border-radius: 14px; padding: 6px 10px; font-weight: 800; color: #5b3a1a; font-size: 18px; box-shadow: 0 3px 8px rgba(0,0,0,.25); }
   #bar { height: 16px; border-radius: 8px; background: #ddd; overflow: hidden; margin-top: 4px; }
   #fill { height: 100%; width: 0; background: #4caf50; }
+  #ratio { font-size: 14px; margin-top: 4px; line-height: 1.2; }
+  #conf { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
 </style>
 </head>
 <body>
-<div id="top"><a id="nav" href="index.html">🏠 Home</a><div id="banner">Grab any handle and turn it! Try big and small gears.</div></div>
+<div id="top"><a id="nav" href="index.html">🏠 Home</a><div id="banner">Click 🔗 to plug in a gadget, then turn a handle. Which way? How fast?</div><div id="stars">⭐ 0/6</div></div>
 <div id="stage">
-  <svg id="svg" viewBox="0 0 800 440" preserveAspectRatio="xMidYMid meet"></svg>
-  <div id="effort">💪 Effort<div id="bar"><div id="fill"></div></div></div>
+  <svg id="svg" viewBox="0 0 1000 580" preserveAspectRatio="xMidYMid meet"></svg>
+  <div id="effort">💪 Effort<div id="bar"><div id="fill"></div></div><div id="ratio"></div></div>
 </div>
+<canvas id="conf"></canvas>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('svg');
-const M = 7;
-const colors = ['#ef5350', '#ffb300', '#66bb6a', '#ab47bc', '#26c6da', '#42a5f5'];
-// each gear meshes with the previous one, placed at a different angle; the last one drives the dynamo
+const M = 8;
+const palette = ['#ef5350', '#ffb300', '#66bb6a', '#ab47bc', '#26c6da', '#ff7043', '#8d6ee0', '#9ccc65', '#ec407a', '#42a5f5'];
+// each gear meshes with its parent at the given screen angle; the last one drives the dynamo
 const specs = [
-  { t: 18, c: colors[0], x: 95, y: 330 },
-  { t: 12, a: -50, c: colors[1] },
-  { t: 16, a: 15, c: colors[2] },
-  { t: 10, a: -75, c: colors[3] },
-  { t: 14, a: -5, c: colors[4] },
-  { t: 8, a: 40, c: colors[5] }
+  { t: 18, x: 135, y: 440 },
+  { t: 12, p: 0, a: -40 },
+  { t: 16, p: 1, a: -10 },
+  { t: 10, p: 2, a: -70 },
+  { t: 14, p: 3, a: -20 },
+  { t: 20, p: 4, a: 25 },
+  { t: 9, p: 5, a: -60 },
+  { t: 12, p: 2, a: 60 },
+  { t: 16, p: 7, a: -5 },
+  { t: 8, p: 8, a: 10 }
 ];
 const D = specs.length - 1;
 function el(n, a, p = svg) { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
@@ -54,53 +62,155 @@ function gearPath(T, r) {
 }
 
 specs.forEach((g, i) => {
-  g.r = g.t * M / 2;
-  g.dir = i % 2 ? -1 : 1;
+  g.r = g.t * M / 2; g.c = palette[i];
+  g.dir = i ? -specs[g.p].dir : 1;
   if (i) {
-    const p = specs[i - 1], a = g.a * Math.PI / 180, d = p.r + g.r;
+    const p = specs[g.p], a = g.a * Math.PI / 180, d = p.r + g.r;
     g.x = p.x + Math.cos(a) * d; g.y = p.y + Math.sin(a) * d;
   }
-  g.offset = i % 2 ? 180 / g.t : 0; // tooth phase so neighbours interlock
+  g.on = true; g.a = 0; g.w = 0; // g.on: clutch to parent is engaged
+  g.offset = g.dir < 0 ? 180 / g.t : 0; // tooth phase so neighbours interlock
 });
 
-// dynamo + wire + bulb (behind the gears)
-const dg = specs[D];
-const dynX = dg.x + dg.r + 14, dynY = dg.y - 38;
-const bx = 735, by = 95;
-el('path', { d: `M${dynX + 90} ${dg.y} H${bx} V${by + 70}`, fill: 'none', stroke: '#444', 'stroke-width': 4 });
-const glow = el('circle', { cx: bx, cy: by, r: 90, fill: '#fff59d', opacity: 0 });
-el('rect', { x: bx - 16, y: by + 44, width: 32, height: 28, rx: 6, fill: '#888', stroke: '#555', 'stroke-width': 2 });
-const bulb = el('circle', { cx: bx, cy: by, r: 46, fill: '#cfcfcf', stroke: '#777', 'stroke-width': 3 });
-el('path', { d: `M${bx - 14} ${by + 40} L${bx - 8} ${by} L${bx} ${by + 14} L${bx + 8} ${by} L${bx + 14} ${by + 40}`, fill: 'none', stroke: '#777', 'stroke-width': 3 });
-const dyn = el('g', { transform: `translate(${dynX} ${dynY})` });
-el('rect', { width: 90, height: 76, rx: 12, fill: '#607d8b', stroke: '#37474f', 'stroke-width': 3 }, dyn);
-el('text', { x: 45, y: 46, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: '#fff' }, dyn).textContent = 'Dynamo';
-el('rect', { x: dg.x + dg.r, y: dg.y - 4, width: 16, height: 8, fill: '#333' });
-const spinTxt = el('text', { x: bx - 25, y: 28, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#5b3a1a' });
+// ---- gadgets (drawn first so the gears sit on top of their axle lines) ----
+const gadgetLayer = el('g', {}), partLayer = el('g', {});
+const axleLines = [];
+function axle(gi, x, y) { const l = el('line', { x1: specs[gi].x, y1: specs[gi].y, x2: x, y2: y, stroke: '#7a5a30', 'stroke-width': 5, 'stroke-dasharray': '2 9', 'stroke-linecap': 'round' }, gadgetLayer); axleLines.push({ gi, x, y, line: l }); }
+function label(x, y, txt) { el('text', { x, y, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 800, fill: '#5b3a1a' }, gadgetLayer).textContent = txt; }
+function plate(x, y, w, h) { el('rect', { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 18, fill: 'rgba(255,255,255,.35)', stroke: 'rgba(91,58,26,.35)', 'stroke-width': 3 }, gadgetLayer); }
+function emoji(txt, x, y, size, p = gadgetLayer) { const t = el('text', { x, y, 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, p); t.textContent = txt; return t; }
 
+el('text', { x: 20, y: 568, 'font-size': 16, 'font-weight': 800, fill: '#5b3a1a' }, gadgetLayer).textContent = '🔗 connected   ✂️ cut';
+const dg = specs[D];
+const bx = 880, by = 325;
+const dynX = dg.x + dg.r + 14, dynY = dg.y - 36;
+const wire = el('path', { d: `M${dynX + 90} ${dg.y} H${bx} V${by + 72}`, fill: 'none', stroke: '#444', 'stroke-width': 4 }, gadgetLayer);
+const glow = el('circle', { cx: bx, cy: by, r: 90, fill: '#fff59d', opacity: 0 }, gadgetLayer);
+el('rect', { x: bx - 100, y: by - 120, width: 200, height: 270, rx: 24, fill: 'rgba(255,255,255,.3)', stroke: 'rgba(91,58,26,.35)', 'stroke-width': 3 }, gadgetLayer);
+label(bx, by + 140, 'Light');
+el('rect', { x: bx - 16, y: by + 44, width: 32, height: 28, rx: 6, fill: '#888', stroke: '#555', 'stroke-width': 2 }, gadgetLayer);
+const bulb = el('circle', { cx: bx, cy: by, r: 46, fill: '#cfcfcf', stroke: '#777', 'stroke-width': 3 }, gadgetLayer);
+el('path', { d: `M${bx - 14} ${by + 40} L${bx - 8} ${by} L${bx} ${by + 14} L${bx + 8} ${by} L${bx + 14} ${by + 40}`, fill: 'none', stroke: '#777', 'stroke-width': 3 }, gadgetLayer);
+const dyn = el('g', { transform: `translate(${dynX} ${dynY})` }, gadgetLayer);
+el('rect', { width: 90, height: 72, rx: 12, fill: '#607d8b', stroke: '#37474f', 'stroke-width': 3 }, dyn);
+el('text', { x: 45, y: 42, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: '#fff' }, dyn).textContent = 'Dynamo';
+el('rect', { x: dg.x + dg.r, y: dg.y - 4, width: 16, height: 8, fill: '#333' }, gadgetLayer);
+
+// fan on gear 6
+const fanG = specs[6], fx = 760, fy = 105;
+axle(6, fx, fy); plate(fx, fy, 170, 170); label(fx, fy + 98, 'Fan');
+const fanRot = el('g', { transform: `translate(${fx} ${fy})` }, gadgetLayer);
+const blades = el('g', {}, fanRot);
+[0, 120, 240].forEach(a => el('path', { d: 'M0 0 C-20 -10 -22 -42 0 -44 C22 -42 20 -10 0 0Z', fill: '#42a5f5', stroke: '#1565c0', 'stroke-width': 2, transform: `rotate(${a})` }, blades));
+el('circle', { r: 8, fill: '#ffd84d', stroke: '#c99a00', 'stroke-width': 2 }, fanRot);
+
+// bell on gear 4
+const bellX = 470, bellY = 80;
+axle(4, bellX, bellY + 20); plate(bellX, bellY, 140, 130); label(bellX, bellY + 56, 'Bell');
+const bell = el('g', { transform: `translate(${bellX} ${bellY - 40})` }, gadgetLayer);
+const bellSwing = el('g', {}, bell);
+emoji('🔔', 0, 50, 70, bellSwing);
+
+// music box on gear 3
+const musX = 250, musY = 100;
+axle(3, musX, musY + 30); plate(musX, musY, 140, 140); label(musX, musY + 80, 'Music box');
+emoji('🎶', musX, musY + 6, 64);
+const musKey = el('rect', { x: musX - 28, y: musY + 40, width: 56, height: 8, rx: 4, fill: '#8d6e63' }, gadgetLayer);
+
+// rocket on gear 1
+const rkX = 62, rkTop = 80, rkBot = 310;
+axle(1, rkX, rkBot + 30); plate(rkX, (rkTop + rkBot) / 2, 100, rkBot - rkTop + 100); label(rkX, rkBot + 70, 'Rocket');
+el('line', { x1: rkX, y1: rkTop, x2: rkX, y2: rkBot, stroke: '#7a5a30', 'stroke-width': 6, 'stroke-linecap': 'round' }, gadgetLayer);
+const rocket = emoji('🚀', rkX, rkBot, 48);
+
+// car on gear 8
+const carY = 546, carMin = 260, carMax = 700;
+axle(8, 480, carY - 20);
+el('line', { x1: carMin - 30, y1: carY + 26, x2: carMax + 30, y2: carY + 26, stroke: '#7a5a30', 'stroke-width': 8, 'stroke-linecap': 'round' }, gadgetLayer);
+const car = emoji('🚗', 440, carY, 44);
+
+const gadgets = [
+  { name: 'Bulb', gear: D, found: false, badge: null, bx: bx, by: by - 70 },
+  { name: 'Fan', gear: 6, found: false, on: false, bx: fx, by: fy - 95 },
+  { name: 'Bell', gear: 4, found: false, on: false, bx: bellX, by: bellY - 58 },
+  { name: 'Music', gear: 3, found: false, on: false, bx: musX, by: musY - 75 },
+  { name: 'Rocket', gear: 1, found: false, on: false, bx: rkX + 45, by: rkTop - 40 },
+  { name: 'Car', gear: 8, found: false, on: false, bx: 600, by: carY - 36 }
+];
+gadgets.forEach(g => g.badge = emoji('❓', g.bx, g.by, 26, partLayer));
+gadgets[0].line = wire; gadgets[0].cx = 800; gadgets[0].cy = dg.y;
+const clutchPos = [[fx - 100, fy + 40], [bellX + 56, bellY + 66], [musX + 66, musY + 66], [112, 346], [470, 517]];
+axleLines.forEach((a, i) => {
+  const g = gadgets[i + 1], sp = specs[a.gi], L = Math.hypot(a.x - sp.x, a.y - sp.y), d = Math.min(L * .75, sp.r + 28);
+  g.line = a.line; g.cx = clutchPos[i][0]; g.cy = clutchPos[i][1];
+});
+
+// ---- gears ----
 specs.forEach(g => {
-  g.grp = el('g', { transform: `translate(${g.x.toFixed(1)} ${g.y.toFixed(1)})`, style: 'cursor:grab' });
+  g.grp = el('g', {});
   g.rot = el('g', {}, g.grp);
   el('path', { d: gearPath(g.t, g.r), fill: g.c, stroke: 'rgba(0,0,0,.45)', 'stroke-width': 2, 'stroke-linejoin': 'round' }, g.rot);
   el('circle', { r: g.r * .62, fill: 'rgba(255,255,255,.28)' }, g.rot);
-  el('text', { y: 6, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 800, fill: '#fff', style: 'pointer-events:none' }, g.rot).textContent = g.t;
   const hr = g.r * .55;
-  el('line', { x2: hr, stroke: '#4e342e', 'stroke-width': 7, 'stroke-linecap': 'round' }, g.rot);
-  g.knob = el('circle', { cx: hr, r: 11, fill: '#8d6e63', stroke: '#4e342e', 'stroke-width': 3 }, g.rot);
-  el('circle', { r: 5, fill: '#444' }, g.rot);
-  g.hit = el('circle', { r: g.r + 4, fill: 'transparent' }, g.grp);
+  el('line', { x2: hr, stroke: '#4e342e', 'stroke-width': 6, 'stroke-linecap': 'round' }, g.rot);
+  g.knob = el('circle', { cx: hr, r: 10, fill: '#8d6e63', stroke: '#4e342e', 'stroke-width': 3 }, g.rot);
+  el('circle', { r: 4, fill: '#444' }, g.rot);
+  g.hit = el('circle', { r: g.r + 3, fill: 'transparent' }, g.grp);
+  g.grp.style.cursor = 'grab';
 });
-const ratioTxt = el('text', { x: 330, y: 425, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#5b3a1a' });
+svg.appendChild(partLayer);
 
+// ---- clutches: a button on every gear-to-gear mesh and on every gadget's axle ----
+const clutchLayer = el('g', {});
+function makeClutch(x, y, onToggle, R = 17) {
+  const g = el('g', { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`, style: 'cursor:pointer' }, clutchLayer);
+  const ring = el('circle', { r: R, stroke: '#fff', 'stroke-width': 4 }, g);
+  const ic = el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': R, style: 'pointer-events:none' }, g);
+  g.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); onToggle(); });
+  return state => { ring.setAttribute('fill', state ? '#2e9e44' : '#d32f2f'); ic.textContent = state ? '🔗' : '✂️'; };
+}
+specs.forEach((g, i) => {
+  if (!i) return;
+  const p = specs[g.p], d = Math.hypot(g.x - p.x, g.y - p.y), t = p.r / d;
+  g.paint = makeClutch(p.x + (g.x - p.x) * t, p.y + (g.y - p.y) * t, () => { g.on = !g.on; g.paint(g.on); resync(); tone(g.on ? 600 : 300, .12, 'square', .08); }, 13);
+  g.paint(true);
+});
+gadgets.forEach(g => {
+  g.paint = makeClutch(g.cx, g.cy, () => { g.on = !g.on; paintGadget(g); tone(g.on ? 600 : 300, .12, 'square', .08); }, 20);
+  paintGadget(g);
+});
+function paintGadget(g) { g.paint(g.on); g.line.setAttribute('opacity', g.on ? 1 : .3); }
+
+// ---- physics ----
 let hi = 0;           // gear being turned
-let thetaD = 0;       // dynamo gear angle (rad), the truth for every gear
-let omegaD = 0;       // dynamo speed (rad/s, signed)
-let finger = null;    // unwrapped finger angle relative to gear, or null
+let finger = null;    // unwrapped finger angle for the gear being turned, or null
 let lastPhi = 0, lag = 0;
-const GAIN = 8, CAP = 1.6, MAXD = 28;
+const GAIN = 8, CAP = 1.6;
 const ratio = () => specs[hi].t / specs[D].t;
-const resist = () => 1 + .35 * ratio() ** 2;
-const gearAngle = (i, tD) => tD * specs[D].t / specs[i].t * specs[i].dir * specs[D].dir;
+// gears locked to gear i through engaged clutches (returns [gear, parent] pairs in BFS order)
+function linked(root) {
+  const seen = new Set([root]), order = [[root, -1]], q = [root];
+  while (q.length) {
+    const i = q.shift();
+    specs.forEach((g, j) => {
+      if (seen.has(j)) return;
+      if ((j && g.p === i && g.on) || (specs[i].p === j && specs[i].on)) { seen.add(j); order.push([j, i]); q.push(j); }
+    });
+  }
+  return order;
+}
+// load felt at the handle: a connected dynamo is the big one, each plugged-in gadget adds a bit
+function resist() {
+  const comp = linked(hi), ids = comp.map(c => c[0]);
+  let r = 1 + .25 * gadgets.filter(g => g.on && ids.includes(g.gear)).length;
+  if (ids.includes(D)) r += .35 * ratio() ** 2;
+  return r;
+}
+// re-lock angles after a clutch changes so re-joined gears mesh again
+function resync() {
+  linked(hi).forEach(([j, i]) => { if (i >= 0) specs[j].a = -specs[i].a * specs[i].t / specs[j].t; });
+}
+const gw = g => g.on ? specs[g.gear].w : 0;
 
 function svgPt(e) {
   const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
@@ -108,62 +218,174 @@ function svgPt(e) {
 }
 function ang(e) { const p = svgPt(e), g = specs[hi]; return Math.atan2(p.y - g.y, p.x - g.x); }
 
+const ratioTxt = document.getElementById('ratio');
 function updateText() {
   const r = ratio();
-  ratioTxt.textContent = hi === D ? 'Dynamo gear: easy to turn, but the light stays dim ⚡'
-    : r > 1 ? `Dynamo spins ${r.toFixed(r % 1 ? 1 : 0)}× faster: brighter, but harder to turn 💪`
-    : `Dynamo spins slower: easy to turn, dim light 🪶`;
+  ratioTxt.textContent = hi === D ? 'Same gear as the dynamo: easy ⚡ but slow'
+    : r > 1 ? `Dynamo spins ${r.toFixed(r % 1 ? 1 : 0)}× faster: harder to turn 💪`
+    : 'Dynamo spins slower: easy to turn 🪶';
 }
+
+// ---- sound ----
+let ac = null;
+function tone(f, dur = .25, type = 'sine', vol = .15) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + dur);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+}
+function speak(t) { try { const u = new SpeechSynthesisUtterance(t); u.rate = .85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
 
 specs.forEach((g, i) => g.grp.addEventListener('pointerdown', e => {
   e.preventDefault();
+  if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {}
   hi = i; updateText();
   svg.setPointerCapture(e.pointerId);
-  lastPhi = ang(e); finger = gearAngle(i, thetaD);
+  lastPhi = ang(e); finger = specs[i].a;
 }));
 svg.addEventListener('pointermove', e => {
   if (finger === null) return;
   const phi = ang(e); let d = phi - lastPhi; lastPhi = phi;
   if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
-  const th = gearAngle(hi, thetaD);
+  const th = specs[hi].a;
   finger = Math.max(th - CAP, Math.min(th + CAP, finger + d));
 });
 const release = () => { finger = null; };
 svg.addEventListener('pointerup', release); svg.addEventListener('pointercancel', release);
 
+// ---- particles (wind, notes) ----
+let bits = [];
+function spawn(txt, x, y, vx, vy, size = 26, life = 1.4) {
+  const t = emoji(txt, x, y, size, partLayer); bits.push({ t, x, y, vx, vy, life, max: life });
+}
+function stepBits(dt) {
+  bits.forEach(b => {
+    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    b.t.setAttribute('x', b.x); b.t.setAttribute('y', b.y); b.t.setAttribute('opacity', Math.max(0, b.life / b.max));
+  });
+  bits = bits.filter(b => { if (b.life > 0) return true; b.t.remove(); return false; });
+}
+
+// ---- discovery ----
+const starsEl = document.getElementById('stars'), banner = document.getElementById('banner');
+function found(g) {
+  if (g.found) return;
+  g.found = true; g.badge.textContent = '⭐';
+  const n = gadgets.filter(x => x.found).length;
+  starsEl.textContent = `⭐ ${n}/${gadgets.length}`;
+  tone(880, .3, 'triangle', .2);
+  if (n === gadgets.length) { banner.textContent = '🎉 You found everything! Great job!'; speak('Great job!'); confetti(); }
+}
+
+const cv = document.getElementById('conf'), cctx = cv.getContext('2d');
+let conf = [], craf = 0;
+function confetti() {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const cols = ['#f44336', '#ffd84d', '#4caf50', '#2196f3', '#e91e63', '#ff9800'];
+  for (let i = 0; i < 140; i++) conf.push({ x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * .4, vx: Math.random() * 4 - 2, vy: 3 + Math.random() * 5, s: 6 + Math.random() * 8, r: Math.random() * 6, vr: Math.random() * .3 - .15, c: cols[i % cols.length] });
+  if (!craf) craf = requestAnimationFrame(ctick);
+}
+function ctick() {
+  cctx.clearRect(0, 0, cv.width, cv.height);
+  conf.forEach(b => { b.x += b.vx; b.y += b.vy; b.r += b.vr; cctx.save(); cctx.translate(b.x, b.y); cctx.rotate(b.r); cctx.fillStyle = b.c; cctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s * .6); cctx.restore(); });
+  conf = conf.filter(b => b.y < cv.height + 20);
+  craf = conf.length ? requestAnimationFrame(ctick) : 0;
+}
+
+// ---- main loop ----
 const fill = document.getElementById('fill');
 let prev = performance.now(), lastBuzz = 0;
+let fanAng = 0, fanT = 0, bellPh = 0, bellSide = 1, bellAmp = 0, musT = 0, rocketH = 0, carX = .5, active = {};
+const norm = w => Math.min(1, Math.abs(w) / 10);
+const hold = (g, on, dt, need = .4) => { active[g.name] = on ? (active[g.name] || 0) + dt : 0; if (active[g.name] > need) found(g); };
+
 function frame(now) {
   const dt = Math.min(.05, (now - prev) / 1000); prev = now;
-  const sgn = specs[hi].dir * specs[D].dir, k = specs[D].t / specs[hi].t; // dynamo speed = handle speed / k
-  const th = gearAngle(hi, thetaD);
-  let wh = omegaD * k * sgn;
-  let strain = 0;
+  const H = specs[hi];
+  let wh = H.w, strain = 0;
   if (finger !== null) {
-    lag = finger - th;
-    const target = lag * GAIN / resist(); // heavier gear = more finger lag per turn
-    wh += (target - wh) * Math.min(1, dt * 12);
+    lag = finger - H.a;
+    wh += (lag * GAIN / resist() - wh) * Math.min(1, dt * 12);
     strain = Math.min(1, Math.abs(lag) / CAP);
   } else {
     lag = 0;
     wh *= Math.pow(.35, dt); // coast down
   }
-  omegaD = wh / k * sgn;
-  thetaD += omegaD * dt;
-  if (finger !== null) { const t2 = gearAngle(hi, thetaD); finger = Math.max(t2 - CAP, Math.min(t2 + CAP, finger)); }
+  const inComp = new Set();
+  linked(hi).forEach(([j]) => { inComp.add(j); specs[j].w = wh * H.t / specs[j].t * specs[j].dir * H.dir; });
+  specs.forEach((g, j) => { if (!inComp.has(j)) g.w *= Math.pow(.02, dt); g.a += g.w * dt; }); // cut-off gears stop quickly
+  if (finger !== null) finger = Math.max(H.a - CAP, Math.min(H.a + CAP, finger));
 
-  specs.forEach((g, i) => g.rot.setAttribute('transform', `rotate(${gearAngle(i, thetaD) * 180 / Math.PI + g.offset})`));
-  const hk = specs[hi].knob;
-  specs.forEach(g => g.knob.setAttribute('fill', '#8d6e63'));
-  hk.setAttribute('fill', `hsl(${20 - strain * 20} ${40 + strain * 50}% ${55 - strain * 10}%)`);
-  specs[hi].grp.setAttribute('transform', `translate(${(specs[hi].x + (strain > .6 ? (Math.random() - .5) * 5 * strain : 0)).toFixed(1)} ${(specs[hi].y + (strain > .6 ? (Math.random() - .5) * 5 * strain : 0)).toFixed(1)})`);
-  specs.forEach((g, i) => { if (i !== hi) g.grp.setAttribute('transform', `translate(${g.x.toFixed(1)} ${g.y.toFixed(1)})`); });
+  specs.forEach((g, i) => {
+    g.rot.setAttribute('transform', `rotate(${g.a * 180 / Math.PI + g.offset})`);
+    const j = i === hi && strain > .6 ? strain * 5 : 0;
+    g.grp.setAttribute('transform', `translate(${(g.x + (Math.random() - .5) * j).toFixed(1)} ${(g.y + (Math.random() - .5) * j).toFixed(1)})`);
+    g.knob.setAttribute('fill', i === hi ? `hsl(${20 - strain * 20} ${40 + strain * 50}% ${55 - strain * 10}%)` : '#8d6e63');
+  });
 
-  const b = Math.min(1, Math.abs(omegaD) / MAXD);
+  // bulb: direction = colour, speed = brightness
+  const wD = gw(gadgets[0]), b = norm(wD);
+  const hue = wD >= 0 ? 54 : 210;
+  glow.setAttribute('fill', `hsl(${hue} 100% 70%)`);
   glow.setAttribute('opacity', (b * .85).toFixed(2));
   glow.setAttribute('r', 60 + b * 70);
-  bulb.setAttribute('fill', b < .02 ? '#cfcfcf' : `hsl(54 100% ${88 - b * 30}%)`);
-  spinTxt.textContent = b < .02 ? '' : 'Brightness ' + '★'.repeat(Math.max(1, Math.round(b * 5)));
+  bulb.setAttribute('fill', b < .02 ? '#cfcfcf' : `hsl(${hue} 100% ${88 - b * 28}%)`);
+  hold(gadgets[0], b > .1, dt);
+
+  // fan: spins with its gear; clockwise blows cool air, counter-clockwise warm
+  const wF = gw(gadgets[1]);
+  fanAng += wF * dt * 57.3;
+  blades.setAttribute('transform', `rotate(${fanAng})`);
+  fanT += dt * norm(wF) * 6;
+  if (fanT > 1 && Math.abs(wF) > .5) {
+    fanT = 0;
+    const cool = wF > 0;
+    spawn(cool ? '❄️' : '🔥', fx + 70, fy + (Math.random() - .5) * 90, 60 + norm(wF) * 120, (Math.random() - .5) * 20, 24, 1.3);
+  }
+  hold(gadgets[1], Math.abs(wF) > 1, dt);
+
+  // bell: rings only when its gear turns clockwise fast enough
+  const wB = gw(gadgets[2]), ringing = wB > 2.5;
+  bellAmp += ((ringing ? .25 + norm(wB) * .5 : 0) - bellAmp) * Math.min(1, dt * 6);
+  if (ringing) {
+    bellPh += wB * dt * .9;
+    const side = Math.sin(bellPh) >= 0 ? 1 : -1;
+    if (side !== bellSide) { bellSide = side; tone(988, .5, 'sine', .18); }
+  }
+  bellSwing.setAttribute('transform', `rotate(${Math.sin(bellPh) * bellAmp * 57})`);
+  hold(gadgets[2], ringing, dt, .3);
+
+  // music box: plays only when its gear turns counter-clockwise
+  const wM = gw(gadgets[3]), playing = wM < -.8;
+  if (playing) {
+    musT += dt * norm(wM) * 7;
+    if (musT > 1) {
+      musT = 0;
+      const notes = [262, 294, 330, 392, 440, 523];
+      tone(notes[Math.floor(Math.random() * notes.length)] * 1.5, .35, 'triangle', .12);
+      spawn(Math.random() < .5 ? '♪' : '♫', musX + (Math.random() - .5) * 60, musY - 40, (Math.random() - .5) * 30, -60, 30, 1.4);
+    }
+  }
+  musKey.setAttribute('fill', playing ? '#ff9800' : '#8d6e63');
+  hold(gadgets[3], playing, dt, .3);
+
+  // rocket: clockwise climbs, counter-clockwise comes back down
+  const wR = gw(gadgets[4]);
+  rocketH = Math.max(0, Math.min(1, rocketH + wR * dt * .08));
+  rocket.setAttribute('y', rkBot - rocketH * (rkBot - rkTop));
+  if (wR > 1.5 && rocketH < 1 && Math.random() < .5) spawn('🔥', rkX, rkBot - rocketH * (rkBot - rkTop) + 28, 0, 40, 18, .5);
+  hold(gadgets[4], rocketH > .15, dt, 0);
+
+  // car: drives right when clockwise, left when counter-clockwise
+  const wC = gw(gadgets[5]);
+  carX = Math.max(0, Math.min(1, carX + wC * dt * .05));
+  const cx = carMin + carX * (carMax - carMin);
+  car.setAttribute('x', cx);
+  car.setAttribute('transform', `translate(${wC < -.3 ? 2 * cx : 0} 0) scale(${wC < -.3 ? -1 : 1} 1)`);
+  hold(gadgets[5], Math.abs(wC) > 1, dt, .5);
+
+  stepBits(dt);
   fill.style.width = (strain * 100) + '%';
   fill.style.background = `hsl(${120 - strain * 120} 70% 45%)`;
   if (strain > .5 && now - lastBuzz > 120 && navigator.vibrate) { navigator.vibrate(Math.round(10 + strain * 30)); lastBuzz = now; }
