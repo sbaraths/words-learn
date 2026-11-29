@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Spell It! – Switches</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Comic Sans MS", "Chalkboard SE", "Marker Felt", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; background: #f6e7c8; }
+  #top { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
+  #nav { font-size: 20px; padding: 8px 16px; border-radius: 12px; background: #2196f3; color: #fff; text-decoration: none; border-bottom: 4px solid #0d6efd; }
+  #banner { flex: 1; text-align: center; font-size: clamp(28px, 6vh, 52px); font-weight: 800; color: #5b3a1a;
+    background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 4px 10px rgba(0,0,0,.2); }
+  #stage { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 12px; }
+  .panel { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-around; border-radius: 20px;
+    background: #e2bb82; box-shadow: inset 0 4px 10px rgba(0,0,0,.25); padding: 12px; transition: background .3s; }
+  .device { font-size: clamp(80px, 22vh, 180px); line-height: 1; filter: grayscale(1) brightness(.7); transition: filter .3s; }
+  .panel.on { background: #fff6b8; }
+  .panel.on .device { filter: none; }
+  #fanPanel.on #fanDev { animation: spin .5s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .switch { width: clamp(80px, 16vh, 120px); height: clamp(130px, 26vh, 190px); border: 0; border-radius: 16px; background: #ddd;
+    border-bottom: 6px solid #999; box-shadow: 0 6px 12px rgba(0,0,0,.3); position: relative; padding: 0; cursor: pointer; }
+  .switch::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 8%; height: 44%; border-radius: 10px;
+    background: #f44336; transition: all .2s; }
+  .panel.on .switch::after { bottom: 48%; background: #4caf50; }
+  .switch.wrong { animation: shake .35s; }
+  .label { font-size: 26px; font-weight: 800; color: #5b3a1a; }
+  @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+  #conf { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+</style>
+</head>
+<body>
+<div id="top"><a id="nav" href="index.html">🏠 Home</a><div id="banner"></div></div>
+<div id="stage">
+  <div class="panel" id="lightPanel"><div class="device">💡</div><div class="label">Light</div><button class="switch" id="lightSw" aria-label="Light switch"></button></div>
+  <div class="panel" id="fanPanel"><div class="device" id="fanDev">🌀</div><div class="label">Fan</div><button class="switch" id="fanSw" aria-label="Fan switch"></button></div>
+</div>
+<canvas id="conf"></canvas>
+
+<script>
+const banner = document.getElementById('banner');
+const panels = { light: document.getElementById('lightPanel'), fan: document.getElementById('fanPanel') };
+const switches = { light: document.getElementById('lightSw'), fan: document.getElementById('fanSw') };
+let target = null, locked = false;
+
+function speak(t) { try { const u = new SpeechSynthesisUtterance(t); u.rate = .8; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
+
+function nextRound() {
+  Object.values(panels).forEach(p => p.classList.remove('on'));
+  target = Math.random() < .5 ? 'light' : 'fan';
+  banner.textContent = target === 'light' ? '💡 LIGHT' : '🌀 FAN';
+  speak(target);
+  locked = false;
+}
+
+Object.entries(switches).forEach(([name, btn]) => btn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (locked) return;
+  if (name === target) {
+    locked = true;
+    panels[name].classList.add('on');
+    confetti();
+    speak('Great job!');
+    setTimeout(nextRound, 2800);
+  } else {
+    btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong');
+  }
+}));
+
+const cv = document.getElementById('conf'), ctx = cv.getContext('2d');
+let bits = [], raf = 0;
+function confetti() {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const colors = ['#f44336', '#ffd84d', '#4caf50', '#2196f3', '#e91e63', '#ff9800'];
+  for (let i = 0; i < 140; i++) bits.push({
+    x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * .4,
+    vx: Math.random() * 4 - 2, vy: 3 + Math.random() * 5, s: 6 + Math.random() * 8,
+    r: Math.random() * 6, vr: Math.random() * .3 - .15, c: colors[i % colors.length]
+  });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(b => {
+    b.x += b.vx; b.y += b.vy; b.r += b.vr;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s * .6); ctx.restore();
+  });
+  bits = bits.filter(b => b.y < cv.height + 20);
+  raf = bits.length ? requestAnimationFrame(tick) : 0;
+}
+nextRound();
+</script>
+</body>
+</html>
