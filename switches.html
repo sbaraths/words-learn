@@ -17,6 +17,7 @@
   .panel { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-around; border-radius: 20px;
     background: #e2bb82; box-shadow: inset 0 4px 10px rgba(0,0,0,.25); padding: 12px; transition: background .3s; }
   .device { font-size: clamp(80px, 22vh, 180px); line-height: 1; filter: grayscale(1) brightness(.7); transition: filter .3s; }
+  .device svg { display: block; }
   .panel.on { background: #fff6b8; }
   .panel.on .device { filter: none; }
   #fanPanel.on #fanDev { animation: spin .5s linear infinite; }
@@ -36,7 +37,7 @@
 <div id="top"><a id="nav" href="index.html">🏠 Home</a><div id="banner"></div></div>
 <div id="stage">
   <div class="panel" id="lightPanel"><div class="device">💡</div><div class="label">Light</div><button class="switch" id="lightSw" aria-label="Light switch"></button></div>
-  <div class="panel" id="fanPanel"><div class="device" id="fanDev">🌀</div><div class="label">Fan</div><button class="switch" id="fanSw" aria-label="Fan switch"></button></div>
+  <div class="panel" id="fanPanel"><div class="device" id="fanDev"><svg viewBox="0 0 100 100" width="1em" height="1em"><g><g transform="rotate(0 50 50)"><path d="M50 50 C30 40 28 8 50 6 C72 8 70 40 50 50Z" fill="#42a5f5" stroke="#1565c0" stroke-width="2"/></g><g transform="rotate(120 50 50)"><path d="M50 50 C30 40 28 8 50 6 C72 8 70 40 50 50Z" fill="#42a5f5" stroke="#1565c0" stroke-width="2"/></g><g transform="rotate(240 50 50)"><path d="M50 50 C30 40 28 8 50 6 C72 8 70 40 50 50Z" fill="#42a5f5" stroke="#1565c0" stroke-width="2"/></g></g><circle cx="50" cy="50" r="8" fill="#ffd84d" stroke="#c99a00" stroke-width="2"/></svg></div><div class="label">Fan</div><button class="switch" id="fanSw" aria-label="Fan switch"></button></div>
 </div>
 <canvas id="conf"></canvas>
 
@@ -51,7 +52,7 @@ function speak(t) { try { const u = new SpeechSynthesisUtterance(t); u.rate = .8
 function nextRound() {
   Object.values(panels).forEach(p => p.classList.remove('on'));
   target = Math.random() < .5 ? 'light' : 'fan';
-  banner.textContent = target === 'light' ? '💡 LIGHT' : '🌀 FAN';
+  banner.textContent = target === 'light' ? '💡 LIGHT' : '🌬️ FAN';
   speak(target);
   locked = false;
 }
