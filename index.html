@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Spell It!</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Comic Sans MS", "Chalkboard SE", "Marker Felt", system-ui, sans-serif; touch-action: none; }
+  body { display: flex; background: #f6e7c8; }
+
+  #drawer {
+    width: 30%; min-width: 230px; max-width: 320px; height: 100%;
+    background: linear-gradient(90deg, #8a5a2b, #a9733b);
+    border-right: 8px solid #6b4220; padding: 12px; display: flex; flex-direction: column;
+    box-shadow: 4px 0 12px rgba(0,0,0,.3); z-index: 2;
+  }
+  #drawer h2 { margin: 0 0 8px; color: #fff3d6; text-align: center; font-size: 22px; }
+  #letters {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: 1fr; gap: 8px; padding: 10px; background: #5b3a1a; border-radius: 12px;
+    box-shadow: inset 0 4px 10px rgba(0,0,0,.5);
+  }
+  .tile {
+    display: flex; align-items: center; justify-content: center; font-weight: 800;
+    background: #ffd84d; color: #3a2a00; border-radius: 12px; border-bottom: 4px solid #c99a00;
+    font-size: clamp(24px, 4.4vh, 40px); touch-action: none; cursor: grab;
+  }
+  .tile.drag { position: fixed; z-index: 100; pointer-events: none; width: 64px; height: 64px; font-size: 40px;
+    transform: translate(-50%, -50%) scale(1.15); box-shadow: 0 8px 16px rgba(0,0,0,.4); }
+
+  #desk {
+    flex: 1; position: relative; height: 100%; overflow: hidden;
+    background: repeating-linear-gradient(0deg, #e9c58f 0 38px, #e2bb82 38px 40px);
+  }
+  #bar { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-size: 22px; color: #5b3a1a; z-index: 1; pointer-events: none; }
+  #next { position: absolute; right: 14px; top: 8px; z-index: 5; font: inherit; font-size: 20px; padding: 8px 16px;
+    border: 0; border-radius: 12px; background: #4caf50; color: #fff; border-bottom: 4px solid #2e7d32; }
+
+  .card {
+    position: absolute; background: #fff; border-radius: 16px; padding: 10px 12px 12px;
+    box-shadow: 0 6px 14px rgba(0,0,0,.3); display: flex; flex-direction: column; align-items: center; gap: 6px;
+    transition: box-shadow .2s;
+  }
+  .card .pic { font-size: 64px; line-height: 1; }
+  .slots { display: flex; gap: 6px; }
+  .slot {
+    width: 44px; height: 52px; border: 3px dashed #b9a27a; border-radius: 10px; background: #fffaf0;
+    display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 800; color: #3a2a00;
+  }
+  .slot.filled { border: 3px solid #4caf50; background: #e6f7e7; animation: pop .25s; }
+  .slot.hot { background: #fff1b0; border-color: #f0a500; }
+  .card.done { box-shadow: 0 0 0 5px #4caf50, 0 6px 14px rgba(0,0,0,.3); animation: bounce .6s; }
+  .card.shake { animation: shake .35s; }
+  .card.hot { box-shadow: 0 0 0 4px #f0a500, 0 6px 14px rgba(0,0,0,.3); }
+  @keyframes pop { 50% { transform: scale(1.25); } }
+  @keyframes bounce { 30% { transform: translateY(-14px) rotate(-3deg); } 60% { transform: translateY(0) rotate(3deg); } }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+
+  #win { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(255,255,255,.85); z-index: 10; font-size: 48px; color: #2e7d32; gap: 16px; text-align: center; }
+  #win.show { display: flex; }
+  #win button { font: inherit; font-size: 28px; padding: 12px 28px; border: 0; border-radius: 16px; background: #4caf50; color: #fff; }
+
+  @media (max-width: 900px) and (orientation: portrait) { .card .pic { font-size: 56px; } }
+</style>
+</head>
+<body>
+<div id="drawer"><h2>🔤 Letter Drawer</h2><div id="letters"></div></div>
+<div id="desk">
+  <div id="bar">Spell each word! ✏️</div>
+  <button id="next">New cards 🔄</button>
+  <div id="win"><div>🎉 Great job! 🎉</div><button id="again">Play again</button></div>
+</div>
+
+<script>
+const WORDS = [
+  ['🐱','CAT'],['🐶','DOG'],['🐟','FISH'],['🐸','FROG'],['🐷','PIG'],['🐮','COW'],  ['🦁','LION'],['🐻','BEAR'],['🐰','RABBIT'],['🐦','BIRD'],['🦆','DUCK'],['🐝','BEE'],['🐢','TURTLE'],
+  ['🍎','APPLE'],['🍌','BANANA'],['🍇','GRAPES'],['🍊','ORANGE'],['🥕','CARROT'],['🍞','BREAD'],['🥚','EGG'],['🍕','PIZZA'],
+  ['☀️','SUN'],['🌙','MOON'],['⭐','STAR'],['🌳','TREE'],['🌸','FLOWER'],['🏠','HOUSE'],['🚗','CAR'],['🚌','BUS'],
+  ['✈️','PLANE'],['🚲','BIKE'],['⚽','BALL'],['📖','BOOK'],['🎩','HAT'],['👟','SHOE'],['🔑','KEY'],['🎂','CAKE'],['🥁','DRUM'],['🚀','ROCKET']
+].filter(w => /^[A-Z]{2,5}$/.test(w[1]));
+const CARDS = 4;
+
+const lettersEl = document.getElementById('letters');
+const desk = document.getElementById('desk');
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Jumbled alphabet in the drawer; dragging makes a copy, so supply is unlimited
+shuffle([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']).forEach(ch => {
+  const t = document.createElement('div');
+  t.className = 'tile'; t.textContent = ch;
+  t.addEventListener('pointerdown', e => startDrag(e, ch, t));
+  lettersEl.appendChild(t);
+});
+
+let cards = [];
+
+function deal() {
+  cards.forEach(c => c.el.remove());
+  cards = [];
+  document.getElementById('win').classList.remove('show');
+  const picks = shuffle(WORDS).slice(0, CARDS);
+  const W = desk.clientWidth, H = desk.clientHeight, top = 48;
+  const cols = 2, rows = Math.ceil(CARDS / cols);
+  const cw = W / cols, ch = (H - top) / rows;
+  picks.forEach(([pic, word], i) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `<div class="pic">${pic}</div><div class="slots"></div>`;
+    const slots = el.querySelector('.slots');
+    const slotEls = [...word].map(() => { const s = document.createElement('div'); s.className = 'slot'; slots.appendChild(s); return s; });
+    desk.appendChild(el);
+    // random scatter inside this card's grid cell
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const cx = (i % cols) * cw, cy = top + Math.floor(i / cols) * ch;
+    el.style.left = (cx + Math.max(4, Math.random() * (cw - w - 8)) ) + 'px';
+    el.style.top = (cy + Math.max(4, Math.random() * (ch - h - 8))) + 'px';
+    el.style.transform = `rotate(${(Math.random() * 10 - 5).toFixed(1)}deg)`;
+    cards.push({ el, word, slotEls, filled: [] });
+  });
+}
+
+let drag = null;
+function startDrag(e, ch, src) {
+  e.preventDefault();
+  const ghost = document.createElement('div');
+  ghost.className = 'tile drag'; ghost.textContent = ch;
+  document.body.appendChild(ghost);
+  drag = { ch, ghost, id: e.pointerId };
+  src.setPointerCapture(e.pointerId);
+  move(e);
+  src.onpointermove = move;
+  src.onpointerup = src.onpointercancel = end;
+}
+function move(e) {
+  if (!drag) return;
+  drag.ghost.style.left = e.clientX + 'px';
+  drag.ghost.style.top = e.clientY + 'px';
+  const hit = findTarget(e.clientX, e.clientY, drag.ch);
+  cards.forEach(c => { c.el.classList.remove('hot'); c.slotEls.forEach(s => s.classList.remove('hot')); });
+  if (hit) hit.card.el.classList.add('hot');
+}
+function findTarget(x, y, ch) {
+  for (const c of cards) {
+    const r = c.el.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+    if (c.filled.length === c.word.length) return null;
+    // prefer slot under pointer, else first empty slot needing this letter
+    let idx = c.slotEls.findIndex(s => { const b = s.getBoundingClientRect(); return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; });
+    if (idx < 0 || c.filled[idx]) idx = [...c.word].findIndex((l, i) => !c.filled[i] && l === ch);
+    return { card: c, idx };
+  }
+  return null;
+}
+function end(e) {
+  if (!drag) return;
+  const { ch, ghost } = drag;
+  const hit = findTarget(e.clientX, e.clientY, ch);
+  ghost.remove(); drag = null;
+  cards.forEach(c => { c.el.classList.remove('hot'); });
+  if (!hit) return;
+  const c = hit.card;
+  if (hit.idx >= 0 && c.word[hit.idx] === ch && !c.filled[hit.idx]) {
+    c.filled[hit.idx] = true;
+    const s = c.slotEls[hit.idx];
+    s.textContent = ch; s.classList.add('filled');
+    if (c.word.split('').every((_, i) => c.filled[i])) {
+      c.el.classList.add('done');
+      speak(c.word);
+      if (cards.every(k => k.el.classList.contains('done'))) setTimeout(() => document.getElementById('win').classList.add('show'), 900);
+    }
+  } else {
+    c.el.classList.remove('shake'); void c.el.offsetWidth; c.el.classList.add('shake');
+  }
+}
+function speak(w) {
+  try { const u = new SpeechSynthesisUtterance(w.toLowerCase()); u.rate = .8; speechSynthesis.speak(u); } catch (_) {}
+}
+
+document.getElementById('next').onclick = deal;
+document.getElementById('again').onclick = deal;
+addEventListener('resize', () => {});
+deal();
+</script>
+</body>
+</html>
