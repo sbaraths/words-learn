@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sign It</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: "Comic Sans MS", "Chalkboard SE", "Marker Felt", system-ui, sans-serif; color: #fff; }
+  #stage { position: fixed; inset: 0; }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #home { position: fixed; top: 12px; left: 12px; z-index: 5; font-size: 32px; text-decoration: none; background: rgba(0,0,0,.45); border-radius: 50%; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; }
+  #gear { position: fixed; top: 12px; right: 12px; z-index: 5; font-size: 28px; background: rgba(0,0,0,.45); color: #fff; border: 0; border-radius: 50%; width: 56px; height: 56px; }
+  #result { position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%) scale(.8); z-index: 4; opacity: 0; transition: .2s; text-align: center;
+    background: rgba(255,255,255,.95); color: #333; border-radius: 32px; padding: 16px 48px; box-shadow: 0 8px 24px rgba(0,0,0,.5); pointer-events: none; }
+  #result.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  #result .e { font-size: clamp(80px, 20vh, 200px); line-height: 1.1; }
+  #result .w { font-size: clamp(32px, 7vh, 72px); font-weight: 800; }
+  #status { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; background: rgba(0,0,0,.55); padding: 8px 18px; border-radius: 20px; font-size: 18px; }
+  #hint { position: fixed; left: 0; right: 0; bottom: 1.5vh; z-index: 3; text-align: center; font-size: 18px; opacity: .8; text-shadow: 0 1px 4px #000; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 92vw); z-index: 6; background: rgba(20,20,20,.94); padding: 16px; overflow-y: auto; display: none; }
+  #panel.open { display: block; }
+  #panel h2 { margin: 0 0 8px; font-size: 22px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; align-items: center; }
+  button.b { font: inherit; font-size: 17px; padding: 10px 14px; border: 0; border-radius: 12px; background: #2196f3; color: #fff; }
+  button.b.g { background: #4caf50; } button.b.r { background: #e53935; } button.b.o { background: #f0a500; }
+  .sign { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #2a2a2a; margin: 6px 0; }
+  .sign.sel { outline: 3px solid #f0a500; }
+  .sign .e { font-size: 34px; } .sign .n { flex: 1; font-size: 18px; } .sign .c { font-size: 15px; opacity: .8; }
+  .sign small { display: block; opacity: .6; font-size: 13px; }
+  input[type=range] { width: 100%; }
+  #msg { font-size: 15px; color: #8f8; min-height: 20px; }
+</style>
+</head>
+<body>
+<div id="stage"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
+<a id="home" href="index.html">🏠</a>
+<button id="gear" aria-label="Grown-up settings">⚙️</button>
+<div id="status">Starting camera…</div>
+<div id="result"><div class="e"></div><div class="w"></div></div>
+<div id="hint">Show me a sign! 🤟</div>
+
+<div id="panel">
+  <h2>Grown-up corner</h2>
+  <div class="row">
+    <button class="b g" id="rec">● Record sample</button>
+    <button class="b o" id="clr">Clear this sign</button>
+  </div>
+  <div id="msg"></div>
+  <div id="list"></div>
+  <h2>Strictness</h2>
+  <input type="range" id="thr" min="0.4" max="2.0" step="0.05" value="1.0">
+  <div style="font-size:13px;opacity:.7">Lower = stricter. Raise it if signs are not picked up; lower it if wrong signs appear.</div>
+  <h2>Save / load samples</h2>
+  <div class="row">
+    <button class="b" id="exp">⬇ Export</button>
+    <button class="b" id="shr">⤴ Share</button>
+    <button class="b" id="imp">⬆ Import</button>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+  </div>
+  <div style="font-size:13px;opacity:.7">Export saves a .json file to Files on the iPad. Import merges it back in. Samples also auto-save in this browser, but Safari can clear them, so export after teaching.</div>
+  <div class="row"><button class="b r" id="wipe">Delete all samples</button></div>
+</div>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+// Starter signs: mostly static handshapes, which a landmark classifier handles best.
+const SIGNS = [
+  { id: "eat",      emoji: "🍎", word: "Eat",       tip: "Flat-O hand taps your mouth" },
+  { id: "drink",    emoji: "🥤", word: "Drink",     tip: "C-shape hand tips toward mouth" },
+  { id: "more",     emoji: "➕", word: "More",      tip: "Both hands flat-O, tap fingertips together" },
+  { id: "allDone",  emoji: "✅", word: "All done",  tip: "Both open hands up, then turn palms down" },
+  { id: "yes",      emoji: "👍", word: "Yes",       tip: "Fist (S) nods up and down" },
+  { id: "no",       emoji: "🙅", word: "No",        tip: "Index + middle finger tap thumb" },
+  { id: "bathroom", emoji: "🚽", word: "Bathroom",  tip: "T-hand: thumb between index and middle" },
+  { id: "play",     emoji: "🧸", word: "Play",      tip: "Both hands Y-shape (thumb + pinky out)" },
+  { id: "please",   emoji: "🙏", word: "Please",    tip: "Flat hand circles on chest" },
+  { id: "sleep",    emoji: "😴", word: "Sleep",     tip: "Open hand slides down face, closing" },
+  { id: "help",     emoji: "🆘", word: "Help",      tip: "Fist on flat palm, lift both up" },
+  { id: "loveYou",  emoji: "🤟", word: "I love you", tip: "Thumb, index, pinky out" },
+];
+const KEY = "signs.samples.v1";
+const HOLD_MS = 700, COOLDOWN_MS = 2500, SHOW_MS = 3500;
+
+const $ = id => document.getElementById(id);
+const video = $("v"), canvas = $("c"), ctx = canvas.getContext("2d");
+let samples = JSON.parse(localStorage.getItem(KEY) || "{}"); // { id: [[...features]] }
+let selected = SIGNS[0].id;
+let landmarker, lastTs = -1, latest = [], recording = null;
+let held = { id: null, since: 0 }, lastFire = 0, hideTimer;
+
+const save = () => localStorage.setItem(KEY, JSON.stringify(samples));
+const say = t => { $("msg").textContent = t; };
+
+function buildList() {
+  $("list").innerHTML = "";
+  for (const s of SIGNS) {
+    const n = (samples[s.id] || []).length;
+    const d = document.createElement("div");
+    d.className = "sign" + (s.id === selected ? " sel" : "");
+    d.innerHTML = `<span class="e">${s.emoji}</span><span class="n">${s.word}<small>${s.tip}</small></span><span class="c">${n} 📸</span>`;
+    d.onclick = () => { selected = s.id; buildList(); };
+    $("list").appendChild(d);
+  }
+}
+
+// Wrist-relative, palm-scaled features for up to 2 hands (ordered left to right on screen).
+function features(hands) {
+  const hs = hands.slice().sort((a, b) => a[0].x - b[0].x).slice(0, 2);
+  const out = [];
+  for (let i = 0; i < 2; i++) {
+    const h = hs[i];
+    if (!h) { out.push(...new Array(63).fill(0)); continue; }
+    const w = h[0], m = h[9];
+    const sc = Math.hypot(m.x - w.x, m.y - w.y, m.z - w.z) || 1;
+    for (const p of h) out.push((p.x - w.x) / sc, (p.y - w.y) / sc, (p.z - w.z) / sc);
+  }
+  return out;
+}
+const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); };
+
+function classify(f) {
+  let best = null, bd = Infinity;
+  for (const id in samples) for (const s of samples[id]) {
+    const d = dist(f, s);
+    if (d < bd) { bd = d; best = id; }
+  }
+  return bd <= parseFloat($("thr").value) ? best : null;
+}
+
+function show(id) {
+  const s = SIGNS.find(x => x.id === id);
+  const r = $("result");
+  r.querySelector(".e").textContent = s.emoji;
+  r.querySelector(".w").textContent = s.word;
+  r.classList.add("show");
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => r.classList.remove("show"), SHOW_MS);
+  if ("speechSynthesis" in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(s.word)); }
+}
+
+function draw() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#ffeb3b";
+  for (const hand of latest) for (const p of hand) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, 5, 0, 7); ctx.fill(); }
+}
+
+function loop() {
+  if (video.readyState >= 2 && video.currentTime !== lastTs && landmarker) {
+    lastTs = video.currentTime;
+    const res = landmarker.detectForVideo(video, performance.now());
+    latest = res.landmarks || [];
+    draw();
+    const now = performance.now();
+    if (latest.length) {
+      const f = features(latest);
+      if (recording) {
+        if (now - recording.last > 150) { recording.last = now; recording.buf.push(f); }
+        if (recording.buf.length >= 10) {
+          (samples[recording.id] ||= []).push(...recording.buf);
+          save(); buildList();
+          say(`Saved ${recording.buf.length} frames for ${SIGNS.find(s => s.id === recording.id).word}`);
+          recording = null; $("rec").textContent = "● Record sample";
+        }
+      } else if (now - lastFire > COOLDOWN_MS) {
+        const id = classify(f);
+        if (id && id === held.id) {
+          if (now - held.since > HOLD_MS) { show(id); lastFire = now; held = { id: null, since: 0 }; }
+        } else held = { id, since: now };
+      }
+    } else held = { id: null, since: 0 };
+  }
+  requestAnimationFrame(loop);
+}
+
+async function init() {
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    await video.play();
+  } catch (e) { $("status").textContent = "Camera blocked. Allow camera access and reload."; return; }
+  $("status").textContent = "Loading hand tracker…";
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = d => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: d }, runningMode: "VIDEO", numHands: 2 });
+  try { landmarker = await HandLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts("CPU")); }
+  $("status").style.display = "none";
+  loop();
+}
+
+$("gear").onclick = () => $("panel").classList.toggle("open");
+$("rec").onclick = () => {
+  if (recording) return;
+  say("Hold the sign steady…");
+  $("rec").textContent = "Recording…";
+  recording = { id: selected, buf: [], last: 0 };
+};
+$("clr").onclick = () => { delete samples[selected]; save(); buildList(); say("Cleared."); };
+$("wipe").onclick = () => { if (confirm("Delete ALL samples?")) { samples = {}; save(); buildList(); say("All samples deleted."); } };
+$("thr").oninput = () => localStorage.setItem("signs.thr", $("thr").value);
+$("thr").value = localStorage.getItem("signs.thr") || "1.0";
+
+const payload = () => JSON.stringify({ version: 1, exported: new Date().toISOString(), samples });
+const fname = () => `sign-samples-${new Date().toISOString().slice(0, 10)}.json`;
+$("exp").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([payload()], { type: "application/json" }));
+  a.download = fname(); document.body.appendChild(a); a.click(); a.remove();
+  say("Exported. Check Downloads / Files.");
+};
+$("shr").onclick = async () => {
+  const f = new File([payload()], fname(), { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: "Sign samples" }); say("Shared."); } catch {}
+  } else say("Sharing not supported here; use Export.");
+};
+$("imp").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data.samples) throw 0;
+    for (const id in data.samples) if (SIGNS.some(s => s.id === id)) (samples[id] ||= []).push(...data.samples[id]);
+    save(); buildList(); say("Imported.");
+  } catch { say("That file isn't a valid samples file."); }
+  e.target.value = "";
+};
+
+buildList();
+init();
+</script>
+</body>
+</html>
