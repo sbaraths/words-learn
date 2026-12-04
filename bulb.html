@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Bright Light</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Comic Sans MS", "Chalkboard SE", "Marker Felt", system-ui, sans-serif; color: #fff; }
+  body { background: #111; }
+  #room { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, rgba(255,214,90,calc(var(--b) * .85)) 0, rgba(255,214,90,0) 60%), #15151c; }
+  #cam { position: fixed; right: 12px; bottom: 12px; width: min(240px, 38vw); aspect-ratio: 4/3; border-radius: 16px; overflow: hidden; z-index: 4; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #home { position: fixed; top: 12px; left: 12px; z-index: 5; font-size: 32px; text-decoration: none; background: rgba(0,0,0,.45); border-radius: 50%; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; }
+  #status { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; background: rgba(0,0,0,.55); padding: 8px 18px; border-radius: 20px; font-size: 18px; }
+  #bulbWrap { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(46vh, 70vw); }
+  #bulbWrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+  #glass { fill: rgb(70, 70, 80); }
+  #hint { position: fixed; left: 0; right: 0; top: 78%; text-align: center; font-size: 20px; opacity: .85; padding: 0 12px; }
+  #meter { position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%); width: min(420px, 60vw); z-index: 3; text-align: center; }
+  #bar { height: 18px; border-radius: 9px; background: #333; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: linear-gradient(90deg, #8a6d00, #ffd84d); }
+  #pct { font-size: 28px; font-weight: 800; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="room" style="--b:0"></div>
+<div id="bulbWrap">
+  <svg viewBox="0 0 100 130">
+    <defs><filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur id="blur" stdDeviation="0"/></filter></defs>
+    <circle id="halo" cx="50" cy="45" r="42" fill="#ffd84d" opacity="0" filter="url(#glow)"/>
+    <path id="glass" d="M50 4 C22 4 12 26 12 42 C12 58 26 66 31 80 L69 80 C74 66 88 58 88 42 C88 26 78 4 50 4Z" stroke="#999" stroke-width="2"/>
+    <path d="M40 70 Q50 40 60 70" fill="none" stroke="#ffe9a0" stroke-width="2" opacity=".6"/>
+    <rect x="31" y="80" width="38" height="8" rx="2" fill="#aaa"/>
+    <rect x="33" y="90" width="34" height="8" rx="2" fill="#999"/>
+    <rect x="35" y="100" width="30" height="8" rx="2" fill="#888"/>
+    <path d="M40 110 H60 L56 120 H44Z" fill="#555"/>
+  </svg>
+</div>
+<a id="home" href="index.html">🏠</a>
+<div id="status">Starting camera…</div>
+<div id="hint">Open your palm ✋ to brighten, close your fist ✊ to dim</div>
+<div id="meter"><div id="bar"><div id="fill"></div></div><div id="pct">0%</div></div>
+<div id="cam"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+// Finger extension = fingertip-to-wrist distance / knuckle-to-wrist distance.
+// Curled fingers give about 0.9-1.1, fully extended about 1.8+. Scale- and rotation-invariant.
+const CLOSED = 1.05, OPEN = 1.75, SMOOTH = 0.25, LOST_MS = 600;
+const FINGERS = [[8, 5], [12, 9], [16, 13], [20, 17]]; // [tip, knuckle]
+
+const $ = id => document.getElementById(id);
+const video = $("v"), canvas = $("c"), ctx = canvas.getContext("2d");
+let landmarker, lastTs = -1, level = 0, lastSeen = 0;
+
+const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+function openness(h) {
+  let sum = 0;
+  for (const [tip, mcp] of FINGERS) sum += d(h[tip], h[0]) / (d(h[mcp], h[0]) || 1);
+  const r = sum / FINGERS.length;
+  return Math.min(1, Math.max(0, (r - CLOSED) / (OPEN - CLOSED)));
+}
+
+function render(v) {
+  const pct = Math.round(v * 100);
+  $("room").style.setProperty("--b", v);
+  $("glass").style.fill = `rgb(${70 + 185 * v}, ${70 + 150 * v}, ${80 + 10 * v - 60 * v * v})`;
+  $("halo").setAttribute("opacity", (v * .9).toFixed(2));
+  $("blur").setAttribute("stdDeviation", (4 + 14 * v).toFixed(1));
+  $("fill").style.width = pct + "%";
+  $("pct").textContent = pct + "%";
+}
+
+function draw(hands) {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#ffeb3b";
+  for (const hand of hands) for (const p of hand) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, 5, 0, 7); ctx.fill(); }
+}
+
+function loop() {
+  if (video.readyState >= 2 && video.currentTime !== lastTs && landmarker) {
+    lastTs = video.currentTime;
+    const hands = landmarker.detectForVideo(video, performance.now()).landmarks || [];
+    draw(hands);
+    const now = performance.now();
+    if (hands.length) {
+      lastSeen = now;
+      level += (openness(hands[0]) - level) * SMOOTH;
+      render(level);
+    } else if (now - lastSeen > LOST_MS) {
+      $("hint").textContent = "I can't see your hand 👀 Hold it up to the camera";
+    }
+    if (hands.length) $("hint").textContent = "Open your palm ✋ to brighten, close your fist ✊ to dim";
+  }
+  requestAnimationFrame(loop);
+}
+
+async function init() {
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    await video.play();
+  } catch (e) { $("status").textContent = "Camera blocked. Allow camera access and reload."; return; }
+  $("status").textContent = "Loading hand tracker…";
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = dl => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: dl }, runningMode: "VIDEO", numHands: 1 });
+  try { landmarker = await HandLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts("CPU")); }
+  $("status").style.display = "none";
+  render(0);
+  loop();
+}
+init();
+</script>
+</body>
+</html>
