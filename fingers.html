@@ -33,7 +33,7 @@
 <a id="home" href="index.html">🏠</a>
 <div id="status">Starting camera…</div>
 <div id="stage"><div id="digit">?</div><div id="word">Show me your fingers!</div></div>
-<div id="hint">Hold up fingers on one or both hands ✋🤚 — count up to 10!</div>
+<div id="hint">Hold up one hand ✋ — count up to 5!</div>
 <div id="cam"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
 
 <script type="module">
@@ -61,6 +61,9 @@ function countFingers(h) {
   if (d(h[4], h[17]) / (d(h[5], h[17]) || 1) > THUMB_OUT) n++;
   return n;
 }
+
+// Ignore extra/ghost detections: use only the largest (closest) hand.
+const primary = hands => hands.reduce((a, b) => d(a[0], a[9]) >= d(b[0], b[9]) ? a : b);
 
 function burst(emoji) {
   for (let i = 0; i < 14; i++) {
@@ -105,7 +108,7 @@ function loop() {
     const now = performance.now();
     if (hands.length) {
       lastSeen = now;
-      const n = Math.min(10, hands.reduce((s, h) => s + countFingers(h), 0));
+      const n = countFingers(primary(hands));
       streak = n === candidate ? streak + 1 : 1;
       candidate = n;
       if (streak >= STABLE_FRAMES && n !== shown) show(n);
