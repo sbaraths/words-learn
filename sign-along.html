@@ -154,16 +154,31 @@ function drawLive(color) {
   for (const hand of latest) drawHand(g, hand.map(p => ({ x: w / 2 + (.5 - p.x) * va * H, y: h / 2 + (p.y - .5) * H })), color, lw);
 }
 
+// The most central recorded frame: avoids a stray or mid-motion first frame.
+const typical = {};
+function typicalSample(id) {
+  const all = samples[id] || [];
+  if (!all.length) return null;
+  const key = id + all.length;
+  if (typical.key !== key) {
+    let best = all[0], bs = Infinity;
+    for (const a of all) { let t = 0; for (const b of all) t += dist(a, b); if (t < bs) { bs = t; best = a; } }
+    typical.key = key; typical.s = best;
+  }
+  return typical.s;
+}
+
 function drawTeacher() {
   const { g, w, h } = fit(tc);
-  const s = (samples[cur.id] || [])[0];
+  const s = typicalSample(cur.id);
   if (!s) return;
+  const va = video.videoWidth ? video.videoWidth / video.videoHeight : 16 / 9; // x was stored as a fraction of width, y of height
   const u = Math.min(w, h) * .2, bob = Math.sin(performance.now() / 500) * u * .05;
   const hands = [0, 1].map(i => s.slice(i * 63, i * 63 + 63)).filter(a => a.some(v => v));
   hands.forEach((a, k) => {
     const cx = hands.length === 2 ? w * (k === 0 ? .7 : .3) : w / 2; // mirrored like the camera view
     const pts = [];
-    for (let i = 0; i < 21; i++) pts.push({ x: cx - a[i * 3] * u, y: h * .55 + u * 1.2 + a[i * 3 + 1] * u + bob });
+    for (let i = 0; i < 21; i++) pts.push({ x: cx - a[i * 3] * va * u, y: h * .55 + u * 1.2 + a[i * 3 + 1] * u + bob });
     drawHand(g, pts, "#ffcc80", u * .26);
   });
 }
