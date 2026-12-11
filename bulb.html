@@ -40,21 +40,23 @@
 </div>
 <a id="home" href="index.html">🏠</a>
 <div id="status">Starting camera…</div>
-<div id="hint">Open your palm ✋ to brighten, close your fist ✊ to dim</div>
+<div id="hint">Show one hand ✋ or tap a hand in the camera.</div>
 <div id="meter"><div id="bar"><div id="fill"></div></div><div id="pct">0%</div></div>
 <div id="cam"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
 
 <script type="module">
 import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import { HandSelection } from "./hand-selection.mjs";
 
 // Finger extension = fingertip-to-wrist distance / knuckle-to-wrist distance.
 // Curled fingers give about 0.9-1.1, fully extended about 1.8+. Scale- and rotation-invariant.
-const CLOSED = 1.05, OPEN = 1.75, SMOOTH = 0.25, LOST_MS = 600;
+const CLOSED = 1.05, OPEN = 1.75, SMOOTH = 0.25;
 const FINGERS = [[8, 5], [12, 9], [16, 13], [20, 17]]; // [tip, knuckle]
 
 const $ = id => document.getElementById(id);
 const video = $("v"), canvas = $("c"), ctx = canvas.getContext("2d");
-let landmarker, lastTs = -1, level = 0, lastSeen = 0;
+const selection = new HandSelection();
+let landmarker, lastTs = -1, level = 0;
 
 const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -75,31 +77,38 @@ function render(v) {
   $("pct").textContent = pct + "%";
 }
 
-function draw(hands) {
+function draw(hands, selected) {
   const w = video.videoWidth, h = video.videoHeight;
   if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#ffeb3b";
-  for (const hand of hands) for (const p of hand) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, 5, 0, 7); ctx.fill(); }
+  for (const hand of hands) {
+    ctx.fillStyle = hand === selected ? "#ffeb3b" : "#90caf9";
+    for (const p of hand) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, 5, 0, 7); ctx.fill(); }
+  }
 }
 
 function loop() {
   if (video.readyState >= 2 && video.currentTime !== lastTs && landmarker) {
     lastTs = video.currentTime;
     const hands = landmarker.detectForVideo(video, performance.now()).landmarks || [];
-    draw(hands);
-    const now = performance.now();
-    if (hands.length) {
-      lastSeen = now;
-      level += (openness(hands[0]) - level) * SMOOTH;
+    const hand = selection.update(hands);
+    draw(hands, hand);
+    if (hand) {
+      level += (openness(hand) - level) * SMOOTH;
       render(level);
-    } else if (now - lastSeen > LOST_MS) {
-      $("hint").textContent = "I can't see your hand 👀 Hold it up to the camera";
     }
-    if (hands.length) $("hint").textContent = "Open your palm ✋ to brighten, close your fist ✊ to dim";
+    $("hint").textContent = hand ? "Open ✋ to brighten, close ✊ to dim. Yellow = selected; tap to switch." :
+      selection.state === "lost" ? "Hand lost. Show your hand, then tap it in the camera." :
+      "Show one hand ✋ or tap a hand in the camera.";
   }
   requestAnimationFrame(loop);
 }
+
+canvas.addEventListener("click", e => {
+  if (selection.selectAt(e.clientX, e.clientY, canvas.getBoundingClientRect(), video.videoWidth, video.videoHeight)) {
+    draw(selection.hands, selection.selected);
+  }
+});
 
 async function init() {
   try {
@@ -108,7 +117,7 @@ async function init() {
   } catch (e) { $("status").textContent = "Camera blocked. Allow camera access and reload."; return; }
   $("status").textContent = "Loading hand tracker…";
   const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-  const opts = dl => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: dl }, runningMode: "VIDEO", numHands: 1 });
+  const opts = dl => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: dl }, runningMode: "VIDEO", numHands: 2 });
   try { landmarker = await HandLandmarker.createFromOptions(fileset, opts("GPU")); }
   catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts("CPU")); }
   $("status").style.display = "none";

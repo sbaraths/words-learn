@@ -33,11 +33,12 @@
 <a id="home" href="index.html">🏠</a>
 <div id="status">Starting camera…</div>
 <div id="stage"><div id="digit">?</div><div id="word">Show me your fingers!</div></div>
-<div id="hint">Hold up one hand ✋ — count up to 5!</div>
+<div id="hint">Show one hand ✋ or tap a hand in the camera.</div>
 <div id="cam"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
 
 <script type="module">
 import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import { HandSelection } from "./hand-selection.mjs";
 
 const FINGERS = [[8, 5], [12, 9], [16, 13], [20, 17]]; // [tip, knuckle]
 const EXTENDED = 1.4;  // fingertip-to-wrist / knuckle-to-wrist
@@ -51,6 +52,7 @@ const COLORS = ["#2b1b4d", "#b3261e", "#e65100", "#9e7d00", "#2e7d32", "#00796b"
 
 const $ = id => document.getElementById(id);
 const video = $("v"), canvas = $("c"), ctx = canvas.getContext("2d");
+const selection = new HandSelection();
 let landmarker, lastTs = -1, shown = -1, candidate = -1, streak = 0, lastSeen = 0;
 
 const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -61,9 +63,6 @@ function countFingers(h) {
   if (d(h[4], h[17]) / (d(h[5], h[17]) || 1) > THUMB_OUT) n++;
   return n;
 }
-
-// Ignore extra/ghost detections: use only the largest (closest) hand.
-const primary = hands => hands.reduce((a, b) => d(a[0], a[9]) >= d(b[0], b[9]) ? a : b);
 
 function burst(emoji) {
   for (let i = 0; i < 14; i++) {
@@ -92,28 +91,35 @@ function show(n) {
   burst(EMOJI[n]);
 }
 
-function draw(hands) {
+function draw(hands, selected) {
   const w = video.videoWidth, h = video.videoHeight;
   if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#ffeb3b";
-  for (const hand of hands) for (const p of hand) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, 5, 0, 7); ctx.fill(); }
+  for (const hand of hands) {
+    ctx.fillStyle = hand === selected ? "#ffeb3b" : "#90caf9";
+    for (const p of hand) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, 5, 0, 7); ctx.fill(); }
+  }
 }
 
 function loop() {
   if (video.readyState >= 2 && video.currentTime !== lastTs && landmarker) {
     lastTs = video.currentTime;
     const hands = landmarker.detectForVideo(video, performance.now()).landmarks || [];
-    draw(hands);
+    const hand = selection.update(hands);
+    draw(hands, hand);
     const now = performance.now();
-    if (hands.length) {
+    $("hint").textContent = hand ? "Count to 5! Yellow = selected. Tap a hand to switch." :
+      selection.state === "lost" ? "Hand lost. Show your hand, then tap it in the camera." :
+      "Show one hand ✋ or tap a hand in the camera.";
+    if (hand) {
       lastSeen = now;
-      const n = countFingers(primary(hands));
+      const n = countFingers(hand);
       streak = n === candidate ? streak + 1 : 1;
       candidate = n;
       if (streak >= STABLE_FRAMES && n !== shown) show(n);
     } else if (now - lastSeen > LOST_MS && shown !== -1) {
       shown = candidate = -1;
+      streak = 0;
       $("digit").className = "";
       $("digit").textContent = "?";
       $("word").textContent = "Show me your fingers!";
@@ -122,6 +128,18 @@ function loop() {
   }
   requestAnimationFrame(loop);
 }
+
+canvas.addEventListener("click", e => {
+  if (selection.selectAt(e.clientX, e.clientY, canvas.getBoundingClientRect(), video.videoWidth, video.videoHeight)) {
+    shown = candidate = -1;
+    streak = 0;
+    $("digit").className = "";
+    $("digit").textContent = "?";
+    $("word").textContent = "Show me your fingers!";
+    document.body.style.background = COLORS[0];
+    draw(selection.hands, selection.selected);
+  }
+});
 
 async function init() {
   try {
