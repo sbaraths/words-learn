@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sign Along</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Comic Sans MS", "Chalkboard SE", "Marker Felt", system-ui, sans-serif; color: #fff; }
+  body { background: linear-gradient(160deg, #1b3a5b, #3b1f5e); display: flex; flex-direction: column; }
+  #home { position: fixed; top: 12px; left: 12px; z-index: 5; font-size: 32px; text-decoration: none; background: rgba(0,0,0,.45); border-radius: 50%; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; }
+  #stars { position: fixed; top: 12px; right: 12px; z-index: 5; background: rgba(0,0,0,.45); border-radius: 28px; padding: 14px 20px; font-size: 26px; font-weight: 800; }
+  #status { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; background: rgba(0,0,0,.55); padding: 8px 18px; border-radius: 20px; font-size: 18px; }
+  #top { text-align: center; padding: 12px 80px 0; }
+  #word { font-size: clamp(36px, 9vh, 84px); font-weight: 900; line-height: 1.1; }
+  #tip { font-size: clamp(16px, 2.6vh, 24px); opacity: .85; min-height: 1.3em; }
+  #panels { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px 12px; }
+  .panel { position: relative; border-radius: 28px; background: rgba(255,255,255,.1); overflow: hidden; border: 4px solid rgba(255,255,255,.18); transition: border-color .2s, background .2s; }
+  .panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .label { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-size: 20px; font-weight: 800; opacity: .85; z-index: 2; }
+  #face { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font-size: clamp(48px, 10vh, 90px); z-index: 2; transition: transform .2s; }
+  #emoji { position: absolute; left: 12px; bottom: 6px; font-size: clamp(48px, 10vh, 90px); z-index: 2; }
+  #teacher.live { background: #f5f5f5; border-color: rgba(255,255,255,.5); }
+  #teacher.live .label { color: #333; }
+  #viewer { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  #teacher.live #viewer { display: block; }
+  #teacher.live canvas { display: none; }
+  #mirror.ok { border-color: #4caf50; background: rgba(76,175,80,.28); }
+  #mirror.win { border-color: #ffeb3b; background: rgba(255,235,59,.3); }
+  #bar { height: 18px; margin: 0 12px; border-radius: 9px; background: rgba(0,0,0,.35); overflow: hidden; }
+  #fill { height: 100%; width: 0; background: linear-gradient(90deg, #4caf50, #ffeb3b); }
+  #btns { display: flex; gap: 10px; justify-content: center; padding: 10px 12px 14px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 20px; font-weight: 800; padding: 12px 20px; border: 0; border-radius: 16px; color: #fff; background: #2196f3; }
+  button.g { background: #4caf50; } button.o { background: #f0a500; } button.d { background: rgba(255,255,255,.2); }
+  #done { display: none; }
+  #cam { position: fixed; right: 12px; bottom: 12px; width: min(150px, 24vw); aspect-ratio: 4/3; border-radius: 12px; overflow: hidden; z-index: 4; box-shadow: 0 4px 14px rgba(0,0,0,.6); opacity: .85; }
+  #cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .bob { animation: bob 1.6s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .fx { position: fixed; z-index: 6; font-size: 54px; pointer-events: none; animation: fly 1.6s ease-out forwards; }
+  @keyframes fly { 0% { transform: translate(0, 0) scale(.3) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.4) rotate(var(--r)); opacity: 0; } }
+  @media (max-aspect-ratio: 1/1) { #panels { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<a id="home" href="index.html">🏠</a>
+<div id="stars">⭐ 0</div>
+<div id="status">Starting camera…</div>
+<div id="top"><div id="word">…</div><div id="tip"></div></div>
+<div id="panels">
+  <div class="panel" id="teacher"><div class="label">👀 Watch</div><pose-viewer id="viewer" loop renderer="canvas" background="#f5f5f5"></pose-viewer><canvas></canvas><div id="emoji"></div></div>
+  <div class="panel" id="mirror"><div class="label">🪞 Your turn!</div><canvas></canvas><div id="face">🙂</div></div>
+</div>
+<div id="bar"><div id="fill"></div></div>
+<div id="btns">
+  <button id="again" class="d">🔊 Say it</button>
+  <button id="slow" class="d">🐢 Slow</button>
+  <button id="done" class="g">I did it! ⭐</button>
+  <button id="teach" class="o">📸 Teach this sign</button>
+  <button id="skip" class="d">Skip ➜</button>
+</div>
+<div id="cam"><video id="v" playsinline muted autoplay></video></div>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+// Samples share the store used by signs.html, so signs recorded there also work here.
+const KEY = "signs.samples.v1";
+const WORDS = [
+  { id: "hello",    emoji: "👋", word: "Hello",       tip: "Flat hand salutes from forehead, then moves out" },
+  { id: "goodbye",  emoji: "🖐️", word: "Goodbye",     tip: "Open hand waves, fingers bending" },
+  { id: "thankYou", emoji: "😊", word: "Thank you",   tip: "Flat hand from chin moves forward" },
+  { id: "sorry",    emoji: "😔", word: "Sorry",       tip: "Fist (A) circles on chest" },
+  { id: "please",   emoji: "🙏", word: "Please",      tip: "Flat hand circles on chest" },
+  { id: "yes",      emoji: "👍", word: "Yes",         tip: "Fist (S) nods up and down" },
+  { id: "no",       emoji: "🙅", word: "No",          tip: "Index + middle finger tap thumb" },
+  { id: "loveYou",  emoji: "🤟", word: "I love you",  tip: "Thumb, index, pinky out" },
+  { id: "mom",      emoji: "👩", word: "Mom",         tip: "Open hand, thumb taps chin" },
+  { id: "dad",      emoji: "👨", word: "Dad",         tip: "Open hand, thumb taps forehead" },
+  { id: "eat",      emoji: "🍎", word: "Eat",         tip: "Flat-O hand taps your mouth" },
+  { id: "drink",    emoji: "🥤", word: "Drink",       tip: "C-shape hand tips toward mouth" },
+  { id: "water",    emoji: "💧", word: "Water",       tip: "W hand (3 fingers) taps chin" },
+  { id: "milk",     emoji: "🥛", word: "Milk",        tip: "Squeeze fist open and closed" },
+  { id: "more",     emoji: "➕", word: "More",        tip: "Both hands flat-O, tap fingertips together" },
+  { id: "allDone",  emoji: "✅", word: "All done",    tip: "Both open hands up, then turn palms down" },
+  { id: "play",     emoji: "🧸", word: "Play",        tip: "Both hands Y-shape (thumb + pinky out)" },
+  { id: "help",     emoji: "🆘", word: "Help",        tip: "Fist on flat palm, lift both up" },
+  { id: "sleep",    emoji: "😴", word: "Sleep",       tip: "Open hand slides down face, closing" },
+  { id: "bathroom", emoji: "🚽", word: "Bathroom",    tip: "T-hand: thumb between index and middle" },
+  { id: "bath",     emoji: "🛁", word: "Bath",        tip: "Fists rub up and down on chest" },
+  { id: "teeth",    emoji: "🪥", word: "Brush teeth", tip: "Index finger wiggles across your teeth" },
+  { id: "book",     emoji: "📖", word: "Book",        tip: "Palms together, open like a book" },
+  { id: "car",      emoji: "🚗", word: "Car",         tip: "Both fists turn like a steering wheel" },
+  { id: "happy",    emoji: "😀", word: "Happy",       tip: "Flat hand brushes up your chest" },
+];
+const viewer = $("viewer");
+const SIGN_MT = "https://us-central1-sign-mt.cloudfunctions.net/spoken_text_to_signed_pose";
+let slow = false, viewerOk = false;
+
+// sign.mt turns the word into a signing pose (ASL = "ase") that <pose-viewer> animates.
+// If it can't load (offline, service down), the page falls back to the recorded-sample hand.
+import("https://unpkg.com/pose-viewer@1.2.0/dist/pose-viewer/pose-viewer.esm.js").catch(() => {});
+viewer.addEventListener("firstRender$", () => { viewerOk = true; $("teacher").classList.add("live"); });
+function loadSign() {
+  viewerOk = false;
+  $("teacher").classList.remove("live");
+  viewer.playbackRate = slow ? .5 : 1;
+  viewer.setAttribute("src", `${SIGN_MT}?text=${encodeURIComponent(cur.word)}&spoken=en&signed=ase`);
+}
+
+const HOLD_MS = 700, NEXT_MS = 2600, MISS_MS = 250, EXTEND = 1.4;
+const CHAINS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+const PALM = [0, 1, 5, 9, 13, 17];
+
+const $ = id => document.getElementById(id);
+const video = $("v");
+const tc = $("teacher").querySelector("canvas"), mc = $("mirror").querySelector("canvas");
+let samples = JSON.parse(localStorage.getItem(KEY) || "{}");
+let deck = [], cur = null, stars = 0, landmarker, lastTs = -1, latest = [];
+let matchSince = 0, lastMatch = 0, locked = false, teaching = null;
+
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const speak = t => { if ("speechSynthesis" in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); } };
+const thr = () => parseFloat(localStorage.getItem("signs.thr") || "1.0");
+
+// Same feature format as signs.html: wrist-relative, palm-scaled, up to 2 hands ordered left to right.
+function features(hands) {
+  const hs = hands.slice().sort((a, b) => a[0].x - b[0].x).slice(0, 2);
+  const out = [];
+  for (let i = 0; i < 2; i++) {
+    const h = hs[i];
+    if (!h) { out.push(...new Array(63).fill(0)); continue; }
+    const w = h[0], m = h[9];
+    const sc = Math.hypot(m.x - w.x, m.y - w.y, m.z - w.z) || 1;
+    for (const p of h) out.push((p.x - w.x) / sc, (p.y - w.y) / sc, (p.z - w.z) / sc);
+  }
+  return out;
+}
+const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); };
+const bestDist = (f, id) => Math.min(Infinity, ...(samples[id] || []).map(s => dist(f, s)));
+
+function fit(canvas) {
+  const r = devicePixelRatio || 1, w = canvas.clientWidth * r, h = canvas.clientHeight * r;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, w, h);
+  return { g, w, h };
+}
+
+// Cartoon hand: outlined palm and rounded fingers, so it reads as one friendly shape.
+function drawHand(g, pts, color, lw) {
+  const pass = (stroke, extra) => {
+    g.lineCap = g.lineJoin = "round";
+    g.strokeStyle = g.fillStyle = stroke;
+    g.beginPath();
+    PALM.forEach((i, k) => k ? g.lineTo(pts[i].x, pts[i].y) : g.moveTo(pts[i].x, pts[i].y));
+    g.closePath(); g.lineWidth = lw + extra; g.fill(); g.stroke();
+    for (const c of CHAINS) {
+      g.beginPath(); g.lineWidth = lw + extra;
+      c.forEach((i, k) => k ? g.lineTo(pts[i].x, pts[i].y) : g.moveTo(pts[i].x, pts[i].y));
+      g.stroke();
+    }
+  };
+  pass("#222", 8);
+  pass(color, 0);
+  g.fillStyle = "rgba(255,255,255,.55)";
+  for (const t of [4, 8, 12, 16, 20]) { g.beginPath(); g.arc(pts[t].x - lw * .15, pts[t].y - lw * .15, lw * .22, 0, 7); g.fill(); }
+}
+
+function drawLive(color) {
+  const { g, w, h } = fit(mc);
+  if (!video.videoWidth) return;
+  const va = video.videoWidth / video.videoHeight, H = Math.min(h, w / va), lw = H * .06;
+  for (const hand of latest) drawHand(g, hand.map(p => ({ x: w / 2 + (.5 - p.x) * va * H, y: h / 2 + (p.y - .5) * H })), color, lw);
+}
+
+function drawTeacher() {
+  const { g, w, h } = fit(tc);
+  const s = (samples[cur.id] || [])[0];
+  if (!s) return;
+  const u = Math.min(w, h) * .2, bob = Math.sin(performance.now() / 500) * u * .05;
+  const hands = [0, 1].map(i => s.slice(i * 63, i * 63 + 63)).filter(a => a.some(v => v));
+  hands.forEach((a, k) => {
+    const cx = hands.length === 2 ? w * (k === 0 ? .7 : .3) : w / 2; // mirrored like the camera view
+    const pts = [];
+    for (let i = 0; i < 21; i++) pts.push({ x: cx - a[i * 3] * u, y: h * .55 + u * 1.2 + a[i * 3 + 1] * u + bob });
+    drawHand(g, pts, "#ffcc80", u * .26);
+  });
+}
+
+function showWord() {
+  if (!deck.length) deck = shuffle(WORDS.slice());
+  cur = deck.pop();
+  locked = false; matchSince = 0;
+  $("word").textContent = cur.word;
+  $("tip").textContent = cur.tip;
+  $("emoji").textContent = cur.emoji;
+  $("face").textContent = "🙂";
+  $("fill").style.width = "0";
+  $("mirror").className = "panel";
+  const has = (samples[cur.id] || []).length > 0;
+  $("done").style.display = has ? "none" : "inline-block";
+  $("teacher").classList.toggle("bob", !has);
+  speak(cur.word);
+  loadSign();
+}
+
+function burst() {
+  for (let i = 0; i < 16; i++) {
+    const e = document.createElement("div");
+    e.className = "fx";
+    e.textContent = ["⭐", "🎉", "✨", cur.emoji][i % 4];
+    e.style.left = 50 + (Math.random() - .5) * 30 + "vw";
+    e.style.top = 50 + (Math.random() - .5) * 20 + "vh";
+    e.style.setProperty("--dx", (Math.random() - .5) * 90 + "vw");
+    e.style.setProperty("--dy", (Math.random() - .9) * 80 + "vh");
+    e.style.setProperty("--r", (Math.random() - .5) * 720 + "deg");
+    document.body.appendChild(e);
+    setTimeout(() => e.remove(), 1700);
+  }
+}
+
+function success() {
+  if (locked) return;
+  locked = true;
+  $("stars").textContent = `⭐ ${++stars}`;
+  $("mirror").className = "panel win";
+  $("face").textContent = "🤩";
+  $("fill").style.width = "100%";
+  burst();
+  speak(`Great job! ${cur.word}!`);
+  setTimeout(showWord, NEXT_MS);
+}
+
+function frame() {
+  if (video.readyState >= 2 && video.currentTime !== lastTs && landmarker) {
+    lastTs = video.currentTime;
+    latest = landmarker.detectForVideo(video, performance.now()).landmarks || [];
+    const now = performance.now();
+    if (latest.length) {
+      const f = features(latest);
+      if (teaching) {
+        if (now - teaching.last > 150) { teaching.last = now; teaching.buf.push(f); }
+        if (teaching.buf.length >= 10) {
+          samples[cur.id] = (samples[cur.id] || []).concat(teaching.buf);
+          localStorage.setItem(KEY, JSON.stringify(samples));
+          teaching = null; $("teach").textContent = "📸 Teach this sign";
+          $("done").style.display = "none"; $("teacher").classList.remove("bob");
+        }
+      } else if (!locked && (samples[cur.id] || []).length) {
+        if (bestDist(f, cur.id) <= thr()) {
+          lastMatch = now;
+          if (!matchSince) matchSince = now;
+          if (now - matchSince >= HOLD_MS) success();
+        } else if (now - lastMatch > MISS_MS) matchSince = 0;
+      }
+    } else if (now - lastMatch > MISS_MS) matchSince = 0;
+  }
+  if (cur) {
+    const prog = matchSince && !locked ? Math.min(1, (performance.now() - matchSince) / HOLD_MS) : 0;
+    if (!locked) {
+      $("fill").style.width = prog * 100 + "%";
+      $("mirror").className = "panel" + (prog ? " ok" : "");
+      $("face").textContent = prog ? "😃" : latest.length ? "🙂" : "🫣";
+    }
+    drawLive(locked ? "#ffe082" : prog ? "#a5d6a7" : "#ffcc80");
+    if (!viewerOk) drawTeacher();
+  }
+  requestAnimationFrame(frame);
+}
+
+$("again").onclick = () => speak(cur.word);
+$("slow").onclick = () => { slow = !slow; viewer.playbackRate = slow ? .5 : 1; $("slow").textContent = slow ? "🐇 Normal" : "🐢 Slow"; };
+$("skip").onclick = () => { if (!locked) showWord(); };
+$("done").onclick = success;
+$("teach").onclick = () => {
+  if (teaching) return;
+  teaching = { buf: [], last: 0 };
+  $("teach").textContent = "Hold the sign…";
+};
+
+async function init() {
+  showWord();
+  frame();
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    await video.play();
+  } catch (e) { $("status").textContent = "Camera blocked. Allow camera access and reload."; return; }
+  $("status").textContent = "Loading hand tracker…";
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = dl => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: dl }, runningMode: "VIDEO", numHands: 2 });
+  try { landmarker = await HandLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts("CPU")); }
+  $("status").style.display = "none";
+}
+init();
+</script>
+</body>
+</html>
